@@ -32,6 +32,9 @@ _ORTHO_FINISH = re.compile(r"снятие\s+брекет|комплексное\
 _CHILD_PRODUCT = re.compile(r"щетк|щётк|паст|леденц|ополаск")
 _CHILD_HYGIENE = re.compile(r"прикус\W*\s+до\s+6|с\s+6\s+до\s+12")
 
+# ФИО врача в названии услуги («(Османова Ф.И. кмн)»): в повод и нейросеть не передаём.
+_DOCTOR_NAME = re.compile(r"\(?\s*[А-ЯЁ][а-яё]+\s*[А-ЯЁ]\.\s*[А-ЯЁ]\.(\s*кмн)?\s*\)?\.?")
+
 # Что ещё допускаем у пациента «только гигиена»: зубные щётки и пасты лежат в «Прочее».
 _HYGIENE_ONLY_ALLOWED = {"Гигиена", "Прочее"}
 
@@ -192,7 +195,7 @@ def _stage_service(items: pd.DataFrame, day: date, mask=None) -> str:
         pool = day_items
     if pool.empty:
         return "услуга не указана"
-    name = str(pool.sort_values("sum", ascending=False)["service_name"].iloc[0]).strip()
+    name = _DOCTOR_NAME.sub("", str(pool.sort_values("sum", ascending=False)["service_name"].iloc[0])).strip()
     name = re.sub(r"\s*\(.*$", "", name) if len(name) > 60 else name  # длинные хвосты в скобках убираем
     return name if len(name) <= 70 else name[:67].rstrip() + "…"
 

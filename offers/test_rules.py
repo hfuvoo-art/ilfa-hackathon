@@ -145,6 +145,12 @@ class TriggerRulesTests(unittest.TestCase):
         self.assertIn("(Установка имплантата), коронки на имплантат пока нет, прошло 200 дней", implant.reason)
         self.assertNotIn("гарантия на результат", implant.offer)
 
+    def test_doctor_name_removed_from_service(self):
+        from offers.rules import _DOCTOR_NAME
+        self.assertEqual(_DOCTOR_NAME.sub("", "Плановое посещение врача ортодонта(Османова Ф.И. кмн)").strip(),
+                         "Плановое посещение врача ортодонта")
+        self.assertEqual(_DOCTOR_NAME.sub("", "Установка имплантата \"Dentium\" (Корея)"), "Установка имплантата \"Dentium\" (Корея)")
+
     def test_child_detection(self):
         def items(*rows):
             return pd.DataFrame(rows, columns=["service_name", "category"])
