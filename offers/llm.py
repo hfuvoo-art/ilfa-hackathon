@@ -83,12 +83,13 @@ def gigachat_call(messages: list[dict]) -> str:
     from gigachat.models import Chat, Messages, MessagesRole
 
     roles = {"system": MessagesRole.SYSTEM, "user": MessagesRole.USER}
-    chat = Chat(messages=[Messages(role=roles[m["role"]], content=m["content"]) for m in messages],
+    model = os.environ.get("LLM_MODEL", "GigaChat")  # свежие версии библиотеки требуют модель явно
+    chat = Chat(model=model, messages=[Messages(role=roles[m["role"]], content=m["content"]) for m in messages],
                 temperature=0.7, max_tokens=200)
     # verify_ssl_certs=False — упрощение для хакатона: у GigaChat сертификат Минцифры, которого нет
     # в стандартном наборе. Для внедрения: скачать сертификат и передать ca_bundle_file.
     with GigaChat(credentials=api_key(), scope=os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"),
-                  verify_ssl_certs=False, timeout=30) as giga:
+                  model=model, verify_ssl_certs=False, timeout=30) as giga:
         return giga.chat(chat).choices[0].message.content.strip()
 
 
