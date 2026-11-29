@@ -34,6 +34,12 @@ class TemplatesTests(unittest.TestCase):
             self.assertNotRegex(text, r"!!|акци|скидк|срочно", (code, tone))
             self.assertIsNone(re.search(r"\b[А-ЯЁ]{4,}\b", text), (code, tone))  # без капса
 
+    def test_no_fixed_durations_in_text(self):
+        # реально может пройти больше полугода/года — точная дата только в offers.reason
+        for code, tone, text in all_texts():
+            self.assertNotRegex(text, r"[Пп]рош(ло|ёл)\s+(почти\s+)?(полгода|год)", (code, tone))
+        self.assertIn("Давно не были на профессиональной гигиене", render_template("hygiene_due", "care"))
+
     def test_tones_differ(self):
         texts = {tone: render_template("hygiene_due", tone) for tone in TONES}
         self.assertEqual(len(set(texts.values())), len(TONES))

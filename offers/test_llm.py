@@ -7,7 +7,7 @@ from offers.build import build, regenerate
 from offers.llm import LLMUnavailable, check_text, generate_text
 from offers.test_build import make_db
 
-GOOD = "{name}, здравствуйте! Это клиника «Ильфа». Полгода с последней гигиены — самое время прийти снова. Подберём время?"
+GOOD = "{name}, здравствуйте! Это клиника «Ильфа». Давно не были на гигиене — самое время прийти снова. Подберём время?"
 
 # Настоящие ответы GigaChat-2 от 29.11, которые НЕ должны проходить проверку.
 REAL_BAD = [
@@ -56,6 +56,11 @@ class CheckTextTests(unittest.TestCase):
         history = ["Диагностика", "Имплантация", "Ортопедия", "Хирургия"]
         for text in REAL_BAD:
             self.assertFalse(check_text(text, history, "unfinished_implant"), text)
+
+    def test_model_does_not_invent_durations(self):
+        text = "{name}, здравствуйте! Это клиника «Ильфа». Прошло полгода с последней гигиены. Подберём время?"
+        self.assertFalse(check_text(text, ["Гигиена"], "hygiene_due"))
+        self.assertFalse(check_text(text.replace("Прошло полгода", "Прошёл почти год"), ["Гигиена"], "hygiene_due"))
 
     def test_good_implant_text_passes(self):
         text = ("{name}, здравствуйте! Это клиника «Ильфа». Напоминаем о следующем этапе лечения по имплантации, "
