@@ -3,7 +3,7 @@
 Запуск из корня репозитория:
     python -m offers.build                      # дата отчёта = последняя дата визита
     python -m offers.build --as-of 2026-08-15   # посчитать «как будто сегодня» другая дата
-    python -m offers.build --llm                # тексты для топ-50 по приоритету пишет GigaChat
+    python -m offers.build --llm                # 50 текстов пишет GigaChat (по кругу между поводами)
     python -m offers.build --llm 200            # ... для топ-200
 
 Для приложения: regenerate(patient_id) пересчитывает офферы одного пациента.
@@ -85,13 +85,26 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
     if llm_limit > 0 and len(offers):
         history = {p["patient_id"]: [c.strip() for c in (p.get("categories") or "").split(",") if c.strip()]
                    for p in patients.to_dict("records")}
-        add_llm_texts(offers, history, llm_limit, call, cache)
+        add_llm_texts(offers, history, llm_limit, call, cache, first=config["settings"]["queue_order"])
     return offers[OFFER_COLUMNS], tags
 
 
+def llm_order(offers: pd.DataFrame, first: list[str] = ()) -> list:
+    """Порядок генерации: по кругу между поводами — лучший оффер каждого повода, потом вторые и т. д.
+    В каждом круге сначала поводы из first (демо-поводы из settings.queue_order), потом остальные
+    по лучшему приоритету. Иначе топ забирают дорогие поводы (имплантация) и до демо-поводов очередь не доходит."""
+    ranked = offers.sort_values("priority", ascending=False)
+    ranked = ranked.assign(
+        _rank=ranked.groupby("trigger").cumcount(),
+        _demo=ranked["trigger"].map({code: i for i, code in enumerate(first)}).fillna(len(first)),
+        _best=ranked.groupby("trigger")["priority"].transform("max"),
+    )
+    return list(ranked.sort_values(["_rank", "_demo", "_best"], ascending=[True, True, False]).index)
+
+
 def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: int, call,
-                  cache: pd.DataFrame | None) -> None:
-    """Тексты от LLM для топ-limit офферов по приоритету (на месте, в таблице offers).
+                  cache: pd.DataFrame | None, first: list[str] = ()) -> None:
+    """Тексты от LLM для limit офферов (на месте, в таблице offers), по кругу между поводами — см. llm_order.
 
     Кэш: если в прошлой таблице offers у того же оффера был LLM-текст с тем же поводом и тоном
     и он проходит ТЕКУЩУЮ проверку check_text — берём его и не ходим в нейросеть повторно.
@@ -102,7 +115,7 @@ def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: in
         for r in cache[cache["generated_by"] == "llm"].to_dict("records"):
             cached[r["offer_id"]] = r
     done = from_cache = 0
-    for i in offers.sort_values("priority", ascending=False).index[:limit]:
+    for i in llm_order(offers, first)[:limit]:
         row = offers.loc[i]
         old = cached.get(row["offer_id"])
         child = bool(row["_child"])

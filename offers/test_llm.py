@@ -3,7 +3,7 @@ import unittest
 
 import pandas as pd
 
-from offers.build import build, regenerate
+from offers.build import build, llm_order, regenerate
 from offers.llm import LLMUnavailable, check_text, generate_text
 from offers.test_build import make_db
 
@@ -20,6 +20,13 @@ REAL_BAD = [
     "Запись по прежним условиям и гарантия качества. Удобно подойти?",
     "{name}, ваш имплантат успешно интегрировался. Следующий шаг — установка коронки. "
     "Запишетесь на приём для завершения этапа имплантации?",  # нет клиники и выдуманный факт
+    # второй прогон: факт замаскирован («достаточно времени») и обещания про гарантию
+    "{name}, здравствуйте! Это клиника «Ильфа». Прошло достаточно времени после этапа имплантации. "
+    "Следующий шаг уже близко, приходите обсудить вместе с врачом. Расскажем о гарантии. Удобное время?",
+    "{name}, здравствуйте! Это клиника «Ильфа». Прошло достаточно времени после этапа имплантации — пора двигаться "
+    "дальше. Следующий шаг уже скоро, а наша гарантия обеспечит надёжность результата. Удобное время?",
+    "{name}, здравствуйте! Это клиника «Ильфа». Следующий этап поможет восстановить функциональность зуба "
+    "и сохранить результат. Расскажем о гарантии. Удобное время?",
 ]
 
 
@@ -120,6 +127,17 @@ class BuildWithLLMTests(unittest.TestCase):
         self.assertEqual((offers["generated_by"] == "llm").sum(), 1)
         top = offers.sort_values("priority", ascending=False).iloc[0]
         self.assertEqual(top["generated_by"], "llm")
+
+    def test_llm_order_round_robin_by_trigger(self):
+        offers = pd.DataFrame({
+            "trigger": ["unfinished_implant"] * 3 + ["hygiene_due"] * 2 + ["lost_after_first"],
+            "priority": [900, 800, 700, 50, 40, 10],
+        })
+        order = llm_order(offers, first=["hygiene_due", "lost_after_first"])
+        # в каждом круге: сначала демо-поводы в заданном порядке, потом остальные; потом вторые офферы и т. д.
+        self.assertEqual(list(offers.loc[order[:3], "trigger"]), ["hygiene_due", "lost_after_first", "unfinished_implant"])
+        self.assertEqual(list(offers.loc[order[3:5], "trigger"]), ["hygiene_due", "unfinished_implant"])
+        self.assertEqual(offers.loc[order[0], "priority"], 50)  # внутри повода — по приоритету
 
     def test_regenerate_uses_llm(self):
         con = make_db()
