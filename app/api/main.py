@@ -22,6 +22,7 @@ from analytics.charts import build_charts
 from analytics.segments import compute_segments
 from app import config, repository as repo
 from etl.load import load
+from offers.build import build as build_offers
 
 app = FastAPI(title="Ilfa — маркетинг, который помнит каждого пациента", version="0.1.0")
 
@@ -204,6 +205,7 @@ async def upload(files: list[UploadFile] = File(...)):
         with redirect_stdout(log):  # load() пишет итоги загрузки в stdout
             load(batch)
             compute_segments(repo.engine())  # новые визиты меняют сегменты и LTV
+            build_offers(repo.engine())  # и поводы: новый визит может закрыть старый повод
     except ValueError as error:
         raise HTTPException(400, str(error))
     return {"saved": saved, "message": log.getvalue().strip()}

@@ -7,13 +7,16 @@ header("Карточка пациента", "Вся история пациен�
 
 q = st.text_input("Поиск по фамилии или имени", placeholder="Например: Фамилия 12")
 found = get("/patients", q=q, limit=200)
+current = st.session_state.get("patient_id")
+# Пациент, открытый из очереди, может не попасть в первые 200 списка — добавляем его явно
+if current and not q and current not in {p["patient_id"] for p in found}:
+    found.insert(0, get(f"/patients/{current}")["patient"])
 if not found:
     st.info("Никого не нашли.")
     st.stop()
 
 ids = [p["patient_id"] for p in found]
 labels = {p["patient_id"]: f"{p['last_name']} {p['first_name']} · {p.get('segment') or '—'}" for p in found}
-current = st.session_state.get("patient_id")
 idx = ids.index(current) if current in ids else 0
 pid = st.selectbox("Пациент", ids, index=idx, format_func=labels.get)
 st.session_state["patient_id"] = pid
@@ -60,5 +63,6 @@ if card["contacts"]:
     st.subheader("Контакты с пациентом")
     c = pd.DataFrame(card["contacts"])
     c["result"] = c["result"].map(RESULTS).fillna(c["result"])
+    c["created_at"] = pd.to_datetime(c["created_at"]).dt.strftime("%d.%m.%Y %H:%M")
     st.dataframe(c[["created_at", "result", "note"]].rename(
         columns={"created_at": "Когда", "result": "Результат", "note": "Комментарий"}), hide_index=True)
