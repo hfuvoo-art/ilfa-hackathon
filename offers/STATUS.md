@@ -11,8 +11,11 @@
 - Теги на полной базе (пациентов): `complex_case` 240, `parent` 74, `anxious` 36, `price_sensitive` 27, `thinking` 12, `pregnant_or_nursing` 7. «скидка» специально не считается `price_sensitive`: в данных это скидки клиники на ДР.
 - Тон у пациентов с поводом (по топ-1 триггеру): `care` 553, `calm` 210, `light` 83, `reliability` 72.
 
+- Шаг 3. Шаблоны текстов: `offers/templates.py` (`render_template(trigger, tone, reason)`): приветствие по тону + суть повода + акцент по тону. Все 40 сочетаний (9 триггеров, у `seasonal` два варианта, × 4 тона) укладываются в 300 символов даже с длинным именем, ровно один `{name}`, без капса, «акций» и давления. Тесты: `python -m unittest offers.test_templates` (4 шт.).
+- В `child_checkup` текст обращён к родителю, имя ребёнка в скобках: пациент — ребёнок, а читает взрослый.
+
 ## В работе
-- Шаг 3. Шаблоны текстов `templates.py`: триггер × тон, до 300 символов, с `{name}`.
+- Шаг 4. `offers/build.py`: `python -m offers.build` заполняет `offers` и `comment_tags`, функция `regenerate(patient_id)` для app.
 
 ## Блокеры / жду от других
 - —
