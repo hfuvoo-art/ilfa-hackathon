@@ -1,6 +1,6 @@
 import streamlit as st
 
-from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, get, header, post
+from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, get, header, post, rub
 
 header("Кому позвонить сегодня", "Пациенты с поводом для контакта: сверху те, кому стоит позвонить в первую очередь.")
 
@@ -18,7 +18,7 @@ if not rows:
 
 st.caption(f"Найдено: {len(rows)}")
 
-for r in rows:
+for place, r in enumerate(rows, 1):
     with st.container(border=True):
         left, right = st.columns([3, 2])
         with left:
@@ -26,9 +26,9 @@ for r in rows:
             st.markdown(f":green-badge[{r.get('segment') or 'Без сегмента'}] "
                         f":red-badge[{TRIGGERS.get(r['trigger'], r['trigger'])}]")
             st.markdown(f"**Повод:** {r['reason']}  \n**Предложение:** {r['offer']}")
-            st.caption(f"Тон: {TONES.get(r['tone'], r['tone'])} · Канал: {CHANNELS.get(r['channel'], r['channel'])} · "
-                       f"Последний визит: {r.get('days_since_last', '—')} дн. назад · "
-                       f"Приоритет: {r['priority']}")
+            st.caption(f"№ {place} в очереди · Ожидаемая выручка ≈ {rub(round(r['expected_value'], -2))} · "
+                       f"Тон: {TONES.get(r['tone'], r['tone'])} · Канал: {CHANNELS.get(r['channel'], r['channel'])} · "
+                       f"Последний визит: {r.get('days_since_last', '—')} дн. назад")
             st.code(r["text"], language=None, wrap_lines=True)  # у st.code есть кнопка «скопировать»
         with right:
             if r.get("last_result"):
