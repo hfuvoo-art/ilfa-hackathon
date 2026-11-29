@@ -42,7 +42,7 @@ docker compose run --rm api python -m offers.build
 
 Тесты:
 ```
-python -m unittest offers.test_rules offers.test_tags offers.test_templates offers.test_build offers.test_llm
+python -m unittest offers.test_rules offers.test_tags offers.test_templates offers.test_build offers.test_llm offers.test_model
 ```
 
 ## Как устроено
@@ -51,7 +51,8 @@ python -m unittest offers.test_rules offers.test_tags offers.test_templates offe
 2. `tags.py` — теги из комментариев администраторов и выбор тона.
 3. `templates.py` — текст «приветствие + повод + акцент по тону», до 300 символов, `{name}` вместо имени.
 4. `llm.py` — тексты через GigaChat с автопроверкой; при сбое — шаблон.
-5. `build.py` — собирает всё в таблицу `offers`; `regenerate(patient_id)` — для кнопки в app.
+5. `model.py` — модель вероятности возврата (логистическая регрессия), поправка к порядку в очереди. Отчёт: `MODEL.md`.
+6. `build.py` — собирает всё в таблицу `offers`; `regenerate(patient_id)` — для кнопки в app.
 
 ## Повод (`offers.reason`)
 

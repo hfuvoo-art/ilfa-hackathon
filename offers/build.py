@@ -19,6 +19,7 @@ import pandas as pd
 
 from offers.rules import build_context, find_triggers, is_child_patient, load_config, prepare_items, select_for_queue
 from offers.tags import build_comment_tags, choose_tone
+from offers.model import fit_and_score, return_multiplier
 from offers.llm import LLMUnavailable, api_key, check_text, generate_text, gigachat_call
 from offers.templates import render_template
 
@@ -37,9 +38,18 @@ def load_tables(con) -> dict[str, pd.DataFrame]:
             for name in ("patients", "visits", "visit_items", "services")}
 
 
+def return_probabilities(tables: dict[str, pd.DataFrame], as_of: date) -> pd.Series:
+    """Вероятность возврата по модели (offers/model.py). Нет sklearn или мало данных — пусто."""
+    try:
+        return fit_and_score(tables["visits"], tables["visit_items"], as_of)
+    except ImportError:
+        print("scikit-learn не установлен — приоритет без модели возврата")
+        return pd.Series(dtype=float)
+
+
 def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
             patient_ids: list[str] | None = None, llm_limit: int = 0, call=gigachat_call,
-            cache: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+            cache: pd.DataFrame | None = None, use_model: bool = True) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Офферы (один на пациента, см. select_for_queue) и теги.
     Средние чеки и порог LTV считаются по всем пациентам,
     даже если пересчитываем одного (иначе приоритеты не сравнимы)."""
@@ -47,22 +57,39 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
     items = prepare_items(tables["visits"], tables["visit_items"], tables["services"])
     ctx = build_context(tables["patients"], items, as_of=as_of, config=config)
 
-    visits = tables["visits"]
-    patients = tables["patients"]
-    if patient_ids is not None:
-        visits = visits[visits["patient_id"].isin(patient_ids)]
-        patients = patients[patients["patient_id"].isin(patient_ids)]
-
-    tags = build_comment_tags(visits)
-    tags_by_patient = tags.groupby("patient_id")["tag"].apply(set).to_dict()
+    p_return = return_probabilities(tables, ctx.as_of) if use_model else pd.Series(dtype=float)
     items_by_patient = dict(tuple(items.groupby("patient_id")))
     empty = items.iloc[:0]
 
+    # Поводы ищем у всех пациентов (даже если пересчитываем одного): очередь нужна целиком для поправки.
+    found_by_patient = {}
+    for patient in tables["patients"].to_dict("records"):
+        found = find_triggers(patient, items_by_patient.get(patient["patient_id"], empty), ctx)
+        if found:
+            found_by_patient[patient["patient_id"]] = (patient, found)
+
+    # Поправка: вероятность возврата пациента относительно средней ПО ОЧЕРЕДИ, в пределах 0.5–1.5.
+    # Сравниваем с очередью, а не со всей клиникой: в очередь попадают «пропавшие», у них вероятность ниже.
+    queue_p = p_return[p_return.index.isin(list(found_by_patient))]
+    multipliers = return_multiplier(queue_p).to_dict() if len(queue_p) else {}
+
+    if patient_ids is not None:
+        found_by_patient = {pid: v for pid, v in found_by_patient.items() if pid in patient_ids}
+    visits = tables["visits"]
+    if patient_ids is not None:
+        visits = visits[visits["patient_id"].isin(patient_ids)]
+    tags = build_comment_tags(visits)
+    tags_by_patient = tags.groupby("patient_id")["tag"].apply(set).to_dict()
+
     rows = []
-    for patient in patients.to_dict("records"):
-        pid = patient["patient_id"]
+    for pid, (patient, found) in found_by_patient.items():
         patient_items = items_by_patient.get(pid, empty)
-        t = select_for_queue(find_triggers(patient, patient_items, ctx), config)
+        # Модель влияет только на порядок в очереди. expected_value не трогаем: его могут суммировать
+        # в экономике проекта, а поправка модели завышала бы сумму (поднимает тех, кто и так платит больше).
+        k = multipliers.get(pid, 1.0)
+        for tr in found:
+            tr.priority = round(tr.priority * k, 2)
+        t = select_for_queue(found, config)
         if t is not None:
             child = is_child_patient(patient_items)
             tone = choose_tone(t.tone, tags_by_patient.get(pid, set()), child)
@@ -84,7 +111,7 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
     offers = pd.DataFrame(rows, columns=OFFER_COLUMNS + ["_child"])
     if llm_limit > 0 and len(offers):
         history = {p["patient_id"]: [c.strip() for c in (p.get("categories") or "").split(",") if c.strip()]
-                   for p in patients.to_dict("records")}
+                   for p in tables["patients"].to_dict("records")}
         add_llm_texts(offers, history, llm_limit, call, cache, first=config["settings"]["queue_order"])
     return offers[OFFER_COLUMNS], tags
 
@@ -144,10 +171,11 @@ def _old_offers(con) -> pd.DataFrame | None:
         return None
 
 
-def build(con, as_of: date | None = None, llm_limit: int = 0, call=gigachat_call) -> pd.DataFrame:
+def build(con, as_of: date | None = None, llm_limit: int = 0, call=gigachat_call, use_model: bool = True) -> pd.DataFrame:
     """Полный пересчёт: перезаписывает таблицы offers и comment_tags."""
     cache = _old_offers(con) if llm_limit else None
-    offers, tags = compute(load_tables(con), as_of=as_of, llm_limit=llm_limit, call=call, cache=cache)
+    offers, tags = compute(load_tables(con), as_of=as_of, llm_limit=llm_limit, call=call, cache=cache,
+                           use_model=use_model)
     offers.to_sql("offers", con, if_exists="replace", index=False)
     tags.to_sql("comment_tags", con, if_exists="replace", index=False)
     return offers
@@ -169,6 +197,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Заполнить таблицу offers")
     parser.add_argument("--as-of", type=date.fromisoformat, default=None,
                         help="дата отчёта ГГГГ-ММ-ДД (по умолчанию — последняя дата визита)")
+    parser.add_argument("--no-model", action="store_true",
+                        help="не применять модель вероятности возврата к приоритету")
     parser.add_argument("--llm", type=int, nargs="?", const=50, default=0, metavar="N",
                         help="тексты для топ-N офферов пишет GigaChat (по умолчанию N=50), нужен LLM_API_KEY")
     args = parser.parse_args()
@@ -176,7 +206,7 @@ def main() -> None:
         print("LLM_API_KEY не задан (.env) — все тексты будут шаблонами")
         args.llm = 0
 
-    offers = build(get_engine(), as_of=args.as_of, llm_limit=args.llm)
+    offers = build(get_engine(), as_of=args.as_of, llm_limit=args.llm, use_model=not args.no_model)
     top = offers.sort_values("priority", ascending=False).drop_duplicates("patient_id")
     print(f"Офферов: {len(offers)}, пациентов с поводом: {offers['patient_id'].nunique()}")
     for code, n in offers["trigger"].value_counts().items():
