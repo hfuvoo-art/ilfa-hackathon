@@ -7,8 +7,12 @@
 - Прогон на полной базе (дата отчёта 30.09.2026): поводы есть у 918 из 1 918 пациентов. По триггерам: `lost_after_first` 570, `hygiene_due` 277, `hygiene_only` 136, `child_checkup` 110, `unfinished_ortho` 50, `sleeping_valuable` 25, `unfinished_implant` 13, `implant_control` 1, `seasonal` 0 (в сентябре не сезон).
 - `implant_control` всего 1: в архиве только год данных (10.2025–09.2026), коронок на имплантат старше 330 дней почти нет. Это ожидаемо, не ошибка.
 
+- Шаг 2. Теги из комментариев: `offers/tags.py` (`extract_tags`, `build_comment_tags` -> таблица `comment_tags` по контракту, `choose_tone`). Регулярки подобраны по реальным комментариям и проверены выборкой глазами. Тесты: `python -m unittest offers.test_tags` (4 шт.).
+- Теги на полной базе (пациентов): `complex_case` 240, `parent` 74, `anxious` 36, `price_sensitive` 27, `thinking` 12, `pregnant_or_nursing` 7. «скидка» специально не считается `price_sensitive`: в данных это скидки клиники на ДР.
+- Тон у пациентов с поводом (по топ-1 триггеру): `care` 553, `calm` 210, `light` 83, `reliability` 72.
+
 ## В работе
-- Шаг 2. Теги из комментариев (`tags.py`, таблица `comment_tags`) и выбор тона.
+- Шаг 3. Шаблоны текстов `templates.py`: триггер × тон, до 300 символов, с `{name}`.
 
 ## Блокеры / жду от других
 - —
