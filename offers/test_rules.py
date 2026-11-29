@@ -138,6 +138,12 @@ class TriggerRulesTests(unittest.TestCase):
                          "child_checkup")
         self.assertIsNone(select_for_queue([], config))
 
+    def test_implant_reason_names_the_service(self):
+        found = run([(ago(200), ["Установка имплантата"]), (ago(10), ["Лечение кариеса"])], full=True)
+        implant = [t for t in found if t.code == "unfinished_implant"][0]
+        self.assertIn("(Установка имплантата), коронки на имплантат пока нет, прошло 200 дней", implant.reason)
+        self.assertNotIn("гарантия на результат", implant.offer)
+
     def test_child_detection(self):
         def items(*rows):
             return pd.DataFrame(rows, columns=["service_name", "category"])

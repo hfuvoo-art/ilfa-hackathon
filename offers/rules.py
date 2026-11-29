@@ -181,6 +181,21 @@ def is_child_patient(items: pd.DataFrame) -> bool:
     return bool((child_service | names.str.contains(_CHILD_HYGIENE)).any())
 
 
+def _stage_service(items: pd.DataFrame, day: date, mask=None) -> str:
+    """Понятное админу название услуги этапа за этот день: «Установка формирователя десны».
+    Берём сам этап (установка/коронка), иначе самую дорогую услугу, кроме расходников."""
+    day_items = items[(items["visit_date"] == day) & (True if mask is None else mask)]
+    staged = day_items[day_items["event"].notna()]
+    pool = staged if len(staged) else day_items[~day_items["service_name"].fillna("").str.startswith("Расходная часть")]
+    if pool.empty:
+        pool = day_items
+    if pool.empty:
+        return "услуга не указана"
+    name = str(pool.sort_values("sum", ascending=False)["service_name"].iloc[0]).strip()
+    name = re.sub(r"\s*\(.*$", "", name) if len(name) > 60 else name  # длинные хвосты в скобках убираем
+    return name if len(name) <= 70 else name[:67].rstrip() + "…"
+
+
 def select_for_queue(triggers: list[Trigger], config: dict) -> Trigger | None:
     """Один повод на пациента для очереди «Кому позвонить».
 
@@ -219,15 +234,19 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     if crown is not None:
         last_stage = max(d for d in (install, crown) if d is not None)
         if _days(ctx, last_stage) >= t["implant_control"]["period_days"]:
-            found.append(_make("implant_control", ctx, patient, last_stage))
+            found.append(_make("implant_control", ctx, patient, last_stage,
+                               services=_stage_service(items, last_stage, ev.isin(["implant_crown", "implant_installation"]))))
 
     no_crown_after_install = install is not None and (crown is None or crown < install)
     planning_without_install = planning is not None and (install is None or install < planning)
     if no_crown_after_install and _days(ctx, last_implant_stage or install) >= t["unfinished_implant"]["period_days"]:
-        found.append(_make("unfinished_implant", ctx, patient, last_implant_stage or install))
+        stage_day = last_implant_stage or install
+        found.append(_make("unfinished_implant", ctx, patient, stage_day,
+                           services=_stage_service(items, stage_day, items["category"] == "Имплантация")))
     elif planning_without_install and _days(ctx, planning) >= 30:
         found.append(_make("unfinished_implant", ctx, patient, planning,
-                           reason=t["unfinished_implant"]["reason_planning"]))
+                           reason=t["unfinished_implant"]["reason_planning"],
+                           services=_stage_service(items, planning, ev == "implant_planning")))
 
     # --- Ортодонтия ---
     ortho_active = _last(items, (ev == "braces_start") | (ev == "braces_adjustment"))
