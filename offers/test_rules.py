@@ -141,6 +141,7 @@ class TriggerRulesTests(unittest.TestCase):
     def test_implant_reason_names_the_service(self):
         found = run([(ago(200), ["Установка имплантата"]), (ago(10), ["Лечение кариеса"])], full=True)
         implant = [t for t in found if t.code == "unfinished_implant"][0]
+        self.assertIn("Последний визит по имплантации", implant.reason)  # не «последний этап» — звучит как «финальный»
         self.assertIn("(Установка имплантата), коронки на имплантат пока нет, прошло 200 дней", implant.reason)
         self.assertNotIn("гарантия на результат", implant.offer)
 

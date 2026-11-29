@@ -24,12 +24,14 @@ SYSTEM_PROMPT = (
     "всё готово к следующему этапу, — этого мы не знаем.\n"
     "3. Без давления и рекламы: не пиши «не откладывайте», «успейте», «акция», «скидка», «срочно», "
     "«гарантированный результат», про красоту улыбки; без капслока и восклицательных знаков, кроме приветствия.\n"
-    "4. Гарантию можно упомянуть только так: «расскажем о гарантии» — без «гарантия обеспечит», «гарантия на результат». "
+    "4. Гарантию упоминай только при тоне «надёжность» и только так: «расскажем о гарантии». "
     "Никаких условий, цен и сроков, которых нет в поводе.\n"
     "5. Упоминай только лечение из истории пациента. Закончи мягким вопросом про удобное время.\n"
     "6. Не называй сроки и даты («полгода», «почти год», «месяц»): говори «давно».\n"
     "7. Не придумывай того, чего нет в поводе: никаких «персональных приглашений», акций, рекомендаций врача. "
-    "Не пиши «рекомендуем». Возраст ребёнка неизвестен — не называй его малышом.\n"
+    "Не пиши «рекомендуем». Возраст ребёнка неизвестен — не называй его малышом. "
+    "Не приписывай врачу чувств и действий («врач помнит», «ждёт вас»). "
+    "Не обещай «всё пройдёт спокойно/комфортно» и «в любое время» — у клиники расписание.\n"
     "8. Последняя фраза — полный вежливый вопрос: «Подберём удобное время?» или «Записать вас?».\n"
     "Пример хорошего текста: «{name}, здравствуйте! Это клиника «Ильфа». Давно не были на "
     "профессиональной гигиене — самое время прийти снова. Подберём удобное время?»\n"
@@ -67,7 +69,8 @@ FORBIDDEN = re.compile(
     r"|достаточно времени|уже близко|уже скоро|обеспеч|гарантию на результат|гарантия на результат"
     r"|сохран\w*\s+результат|надёжност\w*\s+результат|надежност\w*\s+результат"
     r"|полгода|\bгода?\b|месяц|\d{2}\.\d{2}\.\d{4}"  # сроки и даты модель не называет
-    r"|рекоменд|персональн\w*\s+приглашени|малыш",
+    r"|рекоменд|персональн\w*\s+приглашени|малыш"
+    r"|вс[её] пройд[её]т|любое удобное|в любое время|помнит|ждёт вас|ждет вас|ждёт на|ждет на|видели нас",
     re.IGNORECASE,
 )
 CAPS = re.compile(r"\b[А-ЯЁ]{4,}\b")  # слово капсом
@@ -89,7 +92,7 @@ def build_messages(trigger: str, reason: str, offer: str, tone: str, channel: st
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-def check_text(text: str, history: list[str], trigger: str, child: bool = False) -> bool:
+def check_text(text: str, history: list[str], trigger: str, child: bool = False, tone: str | None = None) -> bool:
     """Автопроверка ответа модели: длина, плейсхолдер, без давления, без чужого лечения."""
     if not text or len(text) > MAX_LEN or text.count("{name}") != 1 \
             or FORBIDDEN.search(text) or CAPS.search(text) or "Ильф" not in text:
@@ -98,6 +101,8 @@ def check_text(text: str, history: list[str], trigger: str, child: bool = False)
         return False
     if re.search(r"(^|[.!?]\s*)Удобное время( для визита)?\?\s*$", text):  # обрубок вместо вопроса
         return False
+    if tone is not None and tone != "reliability" and re.search(r"гарант", text, re.IGNORECASE):
+        return False  # гарантия — только в тоне «надёжность»
     low = text.casefold()
     for category, pattern in SERVICE_WORDS.items():
         allowed = category in history or (category == "Детская" and (child or trigger == "child_checkup"))
@@ -141,7 +146,7 @@ def generate_text(trigger: str, reason: str, offer: str, tone: str, channel: str
             text = call(messages).strip().strip('"«»')
         except Exception as exc:  # нет сети, неверный ключ, лимиты — демо не должно падать
             raise LLMUnavailable(type(exc).__name__) from exc
-        if check_text(text, history, trigger, child):
+        if check_text(text, history, trigger, child, tone):
             return text
     return None
 

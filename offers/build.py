@@ -121,7 +121,7 @@ def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: in
         child = bool(row["_child"])
         patient_history = history.get(row["patient_id"], [])
         if (old and old["reason"] == row["reason"] and old["tone"] == row["tone"]
-                and check_text(old["text"], patient_history, row["trigger"], child)):
+                and check_text(old["text"], patient_history, row["trigger"], child, row["tone"])):
             text = old["text"]
             from_cache += 1
         else:
