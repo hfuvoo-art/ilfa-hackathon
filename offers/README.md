@@ -22,9 +22,25 @@ docker compose run --rm api python -m offers.build
 
 Посчитать «как будто сегодня» другая дата: `python -m offers.build --as-of 2026-08-15`.
 
+### Тексты от нейросети (GigaChat)
+
+1. В корне репозитория создать `.env` (из `.env.example`) и вписать ключ: `LLM_API_KEY=<Authorization key из developers.sber.ru>`.
+   Файл `.env` в git не попадает. Для корпоративного доступа: `LLM_SCOPE=GIGACHAT_API_CORP` (по умолчанию `GIGACHAT_API_PERS`).
+2. `python -m offers.build --llm` — тексты для топ-50 офферов по приоритету пишет GigaChat, остальные — шаблоны.
+   `--llm 200` — для топ-200.
+3. Готовые LLM-тексты кэшируются в таблице `offers`: при следующем запуске, если повод и тон не изменились,
+   в нейросеть повторно не ходим. Кнопка «Перегенерировать» в app всегда просит свежий текст (если есть ключ).
+
+Что уходит в нейросеть: повод (событие и дата), что предлагаем, категории прошлого лечения, тон, канал.
+**Фамилия и имя не уходят** (152-ФЗ) — в тексте `{name}`, имя подставляет приложение. Это проверяет тест.
+
+Каждый ответ проверяется: до 300 символов, ровно один `{name}`, без капса, «акций», «скидок», «срочно»,
+и без упоминания лечения, которого не было в истории. Не прошёл — одна повторная попытка, потом шаблон.
+Нет ключа или интернета — все тексты шаблонные, демо работает.
+
 Тесты:
 ```
-python -m unittest offers.test_rules offers.test_tags offers.test_templates offers.test_build
+python -m unittest offers.test_rules offers.test_tags offers.test_templates offers.test_build offers.test_llm
 ```
 
 ## Как устроено
@@ -32,7 +48,8 @@ python -m unittest offers.test_rules offers.test_tags offers.test_templates offe
 1. `rules.py` + `triggers.yaml` — поводы (триггеры) по правилам.
 2. `tags.py` — теги из комментариев администраторов и выбор тона.
 3. `templates.py` — текст «приветствие + повод + акцент по тону», до 300 символов, `{name}` вместо имени.
-4. `build.py` — собирает всё в таблицу `offers`; `regenerate(patient_id)` — для кнопки в app.
+4. `llm.py` — тексты через GigaChat с автопроверкой; при сбое — шаблон.
+5. `build.py` — собирает всё в таблицу `offers`; `regenerate(patient_id)` — для кнопки в app.
 
 ## Повод (`offers.reason`)
 

@@ -1,0 +1,93 @@
+"""Проверки LLM-части на подставной нейросети (без интернета). Запуск: python -m unittest offers.test_llm"""
+import unittest
+
+import pandas as pd
+
+from offers.build import build, regenerate
+from offers.llm import LLMUnavailable, check_text, generate_text
+from offers.test_build import make_db
+
+GOOD = "{name}, здравствуйте! Это «Ильфа». Полгода с последней гигиены — самое время прийти снова. Подберём время?"
+
+
+class FakeLLM:
+    """Записывает, что ушло в «нейросеть», и отвечает заготовками по очереди."""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)
+        self.sent = []
+
+    def __call__(self, messages):
+        self.sent.append(messages)
+        answer = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class CheckTextTests(unittest.TestCase):
+    def test_good_text_passes(self):
+        self.assertTrue(check_text(GOOD, ["Гигиена"], "hygiene_due"))
+
+    def test_bad_texts_rejected(self):
+        self.assertFalse(check_text(GOOD.replace("{name}", "Анна"), ["Гигиена"], "hygiene_due"))
+        self.assertFalse(check_text(GOOD + " Скидка 20%!", ["Гигиена"], "hygiene_due"))
+        self.assertFalse(check_text(GOOD + " СРОЧНО", ["Гигиена"], "hygiene_due"))
+        self.assertFalse(check_text(GOOD + " x" * 150, ["Гигиена"], "hygiene_due"))
+        # имплантации в истории не было — упоминать нельзя
+        self.assertFalse(check_text(GOOD + " Проверим и имплант.", ["Гигиена"], "hygiene_due"))
+        self.assertTrue(check_text(GOOD + " Проверим и имплант.", ["Гигиена", "Имплантация"], "hygiene_due"))
+
+
+class GenerateTests(unittest.TestCase):
+    def test_retry_once_then_template(self):
+        fake = FakeLLM("слишком плохой ответ без плейсхолдера", GOOD)
+        self.assertEqual(generate_text("hygiene_due", "повод", "гигиена", "care", "sms", ["Гигиена"], call=fake), GOOD)
+        bad = FakeLLM("плохо", "опять плохо")
+        self.assertIsNone(generate_text("hygiene_due", "повод", "гигиена", "care", "sms", ["Гигиена"], call=bad))
+
+    def test_network_error_is_reported(self):
+        with self.assertRaises(LLMUnavailable):
+            generate_text("hygiene_due", "п", "г", "care", "sms", [], call=FakeLLM(ConnectionError()))
+
+
+class BuildWithLLMTests(unittest.TestCase):
+    def test_no_personal_data_sent_and_llm_text_saved(self):
+        con = make_db()
+        fake = FakeLLM(GOOD)
+        offers = build(con, llm_limit=10, call=fake)
+        self.assertEqual(set(offers["generated_by"]), {"llm"})
+        sent = str(fake.sent)
+        for name in pd.read_sql("SELECT last_name, first_name FROM patients", con).values.ravel():
+            self.assertNotIn(name, sent)  # 152-ФЗ: ни имени, ни фамилии
+
+    def test_llm_down_falls_back_to_templates(self):
+        con = make_db()
+        offers = build(con, llm_limit=10, call=FakeLLM(ConnectionError()))
+        self.assertEqual(set(offers["generated_by"]), {"template"})
+        self.assertTrue(all("{name}" in t for t in offers["text"]))
+
+    def test_cache_reused_without_calling_llm(self):
+        con = make_db()
+        build(con, llm_limit=10, call=FakeLLM(GOOD))
+        offline = FakeLLM(ConnectionError())
+        offers = build(con, llm_limit=10, call=offline)
+        self.assertEqual(set(offers["generated_by"]), {"llm"})
+        self.assertEqual(offline.sent, [])
+
+    def test_limit_takes_top_priority_only(self):
+        con = make_db()
+        offers = build(con, llm_limit=1, call=FakeLLM(GOOD))
+        self.assertEqual((offers["generated_by"] == "llm").sum(), 1)
+        top = offers.sort_values("priority", ascending=False).iloc[0]
+        self.assertEqual(top["generated_by"], "llm")
+
+    def test_regenerate_uses_llm(self):
+        con = make_db()
+        build(con)
+        result = regenerate("a", con, call=FakeLLM(GOOD))
+        self.assertEqual(result[0]["generated_by"], "llm")
+
+
+if __name__ == "__main__":
+    unittest.main()

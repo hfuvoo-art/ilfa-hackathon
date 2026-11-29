@@ -1,0 +1,116 @@
+"""Генерация текстов офферов через GigaChat.
+
+Персональные данные в нейросеть НЕ уходят (152-ФЗ): только повод, категории прошлого лечения,
+тон и канал. Имя — плейсхолдер {name}, его подставляет приложение уже после генерации.
+Любой сбой (нет ключа, нет интернета, текст не прошёл проверку) -> None, и build.py берёт шаблон.
+
+Ключ — переменная LLM_API_KEY (Authorization key из кабинета developers.sber.ru), в файле .env.
+"""
+from __future__ import annotations
+
+import os
+import re
+
+from offers.templates import MAX_LEN
+
+SYSTEM_PROMPT = (
+    "Ты заботливый администратор стоматологической клиники «Ильфа». "
+    "Пишешь короткое сообщение пациенту, которое звучит как забота, а не как реклама. "
+    "Правила: не больше 280 символов; начни с обращения {name} (ровно так, с фигурными скобками) — "
+    "имя подставится потом; без давления, капслока, восклицательных знаков подряд, слов «акция», «скидка», «срочно»; "
+    "без диагнозов и медицинских обещаний; упоминай только лечение из истории пациента; "
+    "закончи мягким вопросом про запись. Ответь только текстом сообщения."
+)
+
+TONE_HINT = {
+    "care": "тёплый и заботливый",
+    "calm": "спокойный и бережный: подчеркни, что всё пройдёт комфортно и врач всё объяснит",
+    "reliability": "уверенный: сделай акцент на надёжности, сохранении результата лечения и гарантии",
+    "light": "лёгкий и короткий, 1–2 предложения",
+}
+
+CHANNEL_HINT = {"sms": "SMS", "messenger": "сообщение в мессенджере", "call": "текст-подсказка для звонка администратора"}
+
+# Упоминание лечения -> категория, которая должна быть в истории (проверка на «галлюцинации»).
+SERVICE_WORDS = {
+    "Имплантация": r"имплант",
+    "Ортодонтия": r"брекет|элайнер|ортодонт|коррекц",
+    "Ортопедия": r"протез|винир|коронк",
+    "Хирургия": r"удален|удалить",
+    "Детская": r"ребен|ребён|детск",
+}
+
+
+class LLMUnavailable(Exception):
+    """Нейросеть недоступна (сеть, ключ, лимиты): дальше в этом запуске используем шаблоны."""
+
+
+FORBIDDEN = re.compile(r"!!|акци|скидк|срочно", re.IGNORECASE)
+CAPS = re.compile(r"\b[А-ЯЁ]{4,}\b")  # слово капсом
+
+
+def build_messages(trigger: str, reason: str, offer: str, tone: str, channel: str,
+                   history: list[str]) -> list[dict]:
+    """Сообщения для модели. Только обезличенные признаки — никаких имён и фамилий."""
+    user = (
+        f"Повод: {reason}.\n"
+        f"Что предлагаем: {offer}.\n"
+        f"Лечение в истории (категории): {', '.join(history) or 'нет данных'}.\n"
+        f"Тон: {TONE_HINT[tone]}.\n"
+        f"Канал: {CHANNEL_HINT.get(channel, channel)}."
+    )
+    if trigger == "child_checkup":
+        user += "\nПациент — ребёнок, сообщение читает родитель: обращайся к родителю, а {name} — имя ребёнка."
+    return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
+
+
+def check_text(text: str, history: list[str], trigger: str) -> bool:
+    """Автопроверка ответа модели: длина, плейсхолдер, без давления, без чужого лечения."""
+    if not text or len(text) > MAX_LEN or text.count("{name}") != 1 \
+            or FORBIDDEN.search(text) or CAPS.search(text):
+        return False
+    low = text.casefold()
+    for category, pattern in SERVICE_WORDS.items():
+        allowed = category in history or (category == "Детская" and trigger == "child_checkup")
+        if not allowed and re.search(pattern, low):
+            return False
+    return True
+
+
+def gigachat_call(messages: list[dict]) -> str:
+    """Один запрос к GigaChat. Бросает исключение при любой ошибке сети/доступа."""
+    from gigachat import GigaChat
+    from gigachat.models import Chat, Messages, MessagesRole
+
+    roles = {"system": MessagesRole.SYSTEM, "user": MessagesRole.USER}
+    chat = Chat(messages=[Messages(role=roles[m["role"]], content=m["content"]) for m in messages],
+                temperature=0.7, max_tokens=200)
+    # verify_ssl_certs=False — упрощение для хакатона: у GigaChat сертификат Минцифры, которого нет
+    # в стандартном наборе. Для внедрения: скачать сертификат и передать ca_bundle_file.
+    with GigaChat(credentials=api_key(), scope=os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"),
+                  verify_ssl_certs=False, timeout=30) as giga:
+        return giga.chat(chat).choices[0].message.content.strip()
+
+
+def api_key() -> str | None:
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+    return os.environ.get("LLM_API_KEY") or None
+
+
+def generate_text(trigger: str, reason: str, offer: str, tone: str, channel: str, history: list[str],
+                  call=gigachat_call) -> str | None:
+    """Текст от LLM или None, если ответ не прошёл проверку (тогда берётся шаблон).
+    Если нейросеть недоступна — LLMUnavailable. call подменяется в тестах."""
+    messages = build_messages(trigger, reason, offer, tone, channel, history)
+    for _ in range(2):  # одна повторная попытка, если текст не прошёл проверку
+        try:
+            text = call(messages).strip().strip('"«»')
+        except Exception as exc:  # нет сети, неверный ключ, лимиты — демо не должно падать
+            raise LLMUnavailable(type(exc).__name__) from exc
+        if check_text(text, history, trigger):
+            return text
+    return None

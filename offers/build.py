@@ -3,6 +3,8 @@
 Запуск из корня репозитория:
     python -m offers.build                      # дата отчёта = последняя дата визита
     python -m offers.build --as-of 2026-08-15   # посчитать «как будто сегодня» другая дата
+    python -m offers.build --llm                # тексты для топ-50 по приоритету пишет GigaChat
+    python -m offers.build --llm 200            # ... для топ-200
 
 Для приложения: regenerate(patient_id) пересчитывает офферы одного пациента.
 База — переменная DATABASE_URL (по умолчанию sqlite:///data/ilfa.db), как у etl и analytics.
@@ -17,6 +19,7 @@ import pandas as pd
 
 from offers.rules import build_context, find_triggers, load_config, prepare_items, select_for_queue
 from offers.tags import build_comment_tags, choose_tone
+from offers.llm import LLMUnavailable, api_key, generate_text, gigachat_call
 from offers.templates import render_template
 
 OFFER_COLUMNS = ["offer_id", "patient_id", "trigger", "reason", "offer", "tone", "channel", "text",
@@ -35,7 +38,8 @@ def load_tables(con) -> dict[str, pd.DataFrame]:
 
 
 def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
-            patient_ids: list[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
+            patient_ids: list[str] | None = None, llm_limit: int = 0, call=gigachat_call,
+            cache: pd.DataFrame | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Офферы (один на пациента, см. select_for_queue) и теги.
     Средние чеки и порог LTV считаются по всем пациентам,
     даже если пересчитываем одного (иначе приоритеты не сравнимы)."""
@@ -74,21 +78,67 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
                 "due_date": t.due_date,
                 "generated_by": "template",
             })
-    return pd.DataFrame(rows, columns=OFFER_COLUMNS), tags
+    offers = pd.DataFrame(rows, columns=OFFER_COLUMNS)
+    if llm_limit > 0 and len(offers):
+        history = {p["patient_id"]: [c.strip() for c in (p.get("categories") or "").split(",") if c.strip()]
+                   for p in patients.to_dict("records")}
+        add_llm_texts(offers, history, llm_limit, call, cache)
+    return offers, tags
 
 
-def build(con, as_of: date | None = None) -> pd.DataFrame:
+def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: int, call,
+                  cache: pd.DataFrame | None) -> None:
+    """Тексты от LLM для топ-limit офферов по приоритету (на месте, в таблице offers).
+
+    Кэш: если в прошлой таблице offers у того же оффера был LLM-текст с тем же поводом и тоном,
+    берём его и не ходим в нейросеть повторно.
+    """
+    cached = {}
+    if cache is not None and len(cache) and "generated_by" in cache:
+        for r in cache[cache["generated_by"] == "llm"].to_dict("records"):
+            cached[r["offer_id"]] = r
+    done = from_cache = 0
+    for i in offers.sort_values("priority", ascending=False).index[:limit]:
+        row = offers.loc[i]
+        old = cached.get(row["offer_id"])
+        if old and old["reason"] == row["reason"] and old["tone"] == row["tone"]:
+            text = old["text"]
+            from_cache += 1
+        else:
+            try:
+                text = generate_text(row["trigger"], row["reason"], row["offer"], row["tone"], row["channel"],
+                                     history.get(row["patient_id"], []), call=call)
+            except LLMUnavailable as exc:
+                print(f"LLM недоступна ({exc}): остальные тексты — шаблоны")
+                break
+        if text:
+            offers.loc[i, ["text", "generated_by"]] = [text, "llm"]
+            done += 1
+    print(f"LLM-текстов: {done} (из кэша {from_cache}), остальные — шаблоны")
+
+
+def _old_offers(con) -> pd.DataFrame | None:
+    try:
+        return pd.read_sql("SELECT * FROM offers", con)
+    except Exception:  # таблицы ещё нет — первый запуск
+        return None
+
+
+def build(con, as_of: date | None = None, llm_limit: int = 0, call=gigachat_call) -> pd.DataFrame:
     """Полный пересчёт: перезаписывает таблицы offers и comment_tags."""
-    offers, tags = compute(load_tables(con), as_of=as_of)
+    cache = _old_offers(con) if llm_limit else None
+    offers, tags = compute(load_tables(con), as_of=as_of, llm_limit=llm_limit, call=call, cache=cache)
     offers.to_sql("offers", con, if_exists="replace", index=False)
     tags.to_sql("comment_tags", con, if_exists="replace", index=False)
     return offers
 
 
-def regenerate(patient_id: str, con=None) -> list[dict]:
-    """Пересчитать офферы одного пациента (кнопка «Перегенерировать» в app)."""
+def regenerate(patient_id: str, con=None, call=gigachat_call) -> list[dict]:
+    """Пересчитать оффер одного пациента (кнопка «Перегенерировать» в app).
+    Если задан LLM_API_KEY — свежий текст от нейросети, иначе шаблон."""
     con = con if con is not None else get_engine()
-    new, _ = compute(load_tables(con), patient_ids=[patient_id])
+    use_llm = 1 if (call is not gigachat_call or api_key()) else 0
+    new, _ = compute(load_tables(con), patient_ids=[patient_id], llm_limit=use_llm, call=call)
     old = pd.read_sql("SELECT * FROM offers", con)
     merged = pd.concat([old[old["patient_id"] != patient_id], new], ignore_index=True)
     merged.to_sql("offers", con, if_exists="replace", index=False)
@@ -99,9 +149,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Заполнить таблицу offers")
     parser.add_argument("--as-of", type=date.fromisoformat, default=None,
                         help="дата отчёта ГГГГ-ММ-ДД (по умолчанию — последняя дата визита)")
+    parser.add_argument("--llm", type=int, nargs="?", const=50, default=0, metavar="N",
+                        help="тексты для топ-N офферов пишет GigaChat (по умолчанию N=50), нужен LLM_API_KEY")
     args = parser.parse_args()
+    if args.llm and not api_key():
+        print("LLM_API_KEY не задан (.env) — все тексты будут шаблонами")
+        args.llm = 0
 
-    offers = build(get_engine(), as_of=args.as_of)
+    offers = build(get_engine(), as_of=args.as_of, llm_limit=args.llm)
     top = offers.sort_values("priority", ascending=False).drop_duplicates("patient_id")
     print(f"Офферов: {len(offers)}, пациентов с поводом: {offers['patient_id'].nunique()}")
     for code, n in offers["trigger"].value_counts().items():
