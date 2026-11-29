@@ -58,6 +58,8 @@ class TemplatesTests(unittest.TestCase):
         for code, tone, text in all_texts():
             self.assertLessEqual(text.count("удобное"), 1, (code, tone))
             self.assertLessEqual(text.count("результат"), 1, (code, tone))
+            self.assertLessEqual(text.casefold().count("лечени"), 1, (code, tone))
+            self.assertLessEqual(text.casefold().count("врач"), 1, (code, tone))
 
     def test_tones_differ(self):
         texts = {tone: render_template("hygiene_due", tone) for tone in TONES}

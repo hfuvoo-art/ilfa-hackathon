@@ -159,6 +159,12 @@ class TriggerRulesTests(unittest.TestCase):
             ("Профессиональная гигиена полости рта \"постоянный\" прикус с 12 лет", "Гигиена"))))
         self.assertFalse(is_child_patient(items()))
 
+    def test_reason_hides_other_category(self):
+        from offers.rules import _visit_services
+        items = pd.DataFrame({"category": ["Терапия", "Прочее", "Диагностика"], "sum": [100.0, 500.0, 50.0]})
+        self.assertEqual(_visit_services(items), "терапия, диагностика")
+        self.assertEqual(_visit_services(items[items.category == "Прочее"]), "прочее")
+
     def test_single_visit_without_services_reason(self):
         found = run([(ago(120), [])], full=True)
         lost = [t for t in found if t.code == "lost_after_first"][0]

@@ -168,7 +168,8 @@ def _visit_services(items: pd.DataFrame) -> str:
     if items.empty:
         return "в карточке нет услуг"
     by_sum = items.groupby("category")["sum"].sum().sort_values(ascending=False)
-    return ", ".join(c.lower() for c in by_sum.index)
+    categories = [c for c in by_sum.index if c != "Прочее"] or list(by_sum.index)  # «прочее» админу ни о чём
+    return ", ".join(c.lower() for c in categories)
 
 
 def is_child_patient(items: pd.DataFrame) -> bool:
