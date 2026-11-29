@@ -22,11 +22,13 @@
 - На полной базе после доработки: 918 офферов у 918 пациентов. `lost_after_first` 494, `hygiene_due` 277, `hygiene_only` 55, `unfinished_ortho` 41, `child_checkup` 29, `sleeping_valuable` 11, `unfinished_implant` 10, `implant_control` 1.
 - Команда сборки в Docker для app: `docker compose build api` → `docker compose run --rm api python -m offers.build` (см. `offers/README.md`).
 
+- Порядок очереди подтверждён аналитиком (Вика): `hygiene_due` → `lost_after_first`. Пересечение аудиторий — 76 пациентов, они идут в `hygiene_due`.
+
 ## В работе
 - Шаг 5. LLM-тексты (GigaChat), кэш в `offers`, запасной вариант — шаблоны.
 
 ## Блокеры / жду от других
-- analytics (Вика): подтвердить порядок `hygiene_due` → `lost_after_first` в `settings.queue_order`.
+- —
 
 ## Отдал другим
 - app: таблицы `offers`, `comment_tags` и функция `offers.build.regenerate(patient_id)` (после merge PR).
