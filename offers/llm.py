@@ -115,3 +115,30 @@ def generate_text(trigger: str, reason: str, offer: str, tone: str, channel: str
         if check_text(text, history, trigger):
             return text
     return None
+
+
+def diagnose() -> None:
+    """Проверка подключения: python -m offers.llm. Ключ не печатается."""
+    import gigachat
+    from gigachat import GigaChat
+
+    key = api_key()
+    print("Версия библиотеки gigachat:", getattr(gigachat, "__version__", "неизвестна"))
+    print("Ключ LLM_API_KEY:", f"есть, {len(key)} символов" if key else "НЕТ (проверьте .env)")
+    print("Scope:", os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"), "| Модель:", os.environ.get("LLM_MODEL", "GigaChat"))
+    if not key:
+        return
+    try:
+        with GigaChat(credentials=key, scope=os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"),
+                      verify_ssl_certs=False, timeout=30) as giga:
+            print("Доступные модели:", [m.id_ for m in giga.get_models().data])
+    except Exception as exc:
+        print("Ошибка при получении моделей:", type(exc).__name__, str(exc)[:500])
+    try:
+        print("Пробный ответ:", gigachat_call([{"role": "user", "content": "Ответь одним словом: привет"}]))
+    except Exception as exc:
+        print("Ошибка при пробном запросе:", type(exc).__name__, str(exc)[:500])
+
+
+if __name__ == "__main__":
+    diagnose()
