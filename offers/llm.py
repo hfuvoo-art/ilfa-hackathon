@@ -65,7 +65,7 @@ CAPS = re.compile(r"\b[А-ЯЁ]{4,}\b")  # слово капсом
 
 
 def build_messages(trigger: str, reason: str, offer: str, tone: str, channel: str,
-                   history: list[str]) -> list[dict]:
+                   history: list[str], child: bool = False) -> list[dict]:
     """Сообщения для модели. Только обезличенные признаки — никаких имён и фамилий."""
     user = (
         f"Повод: {reason}.\n"
@@ -74,12 +74,13 @@ def build_messages(trigger: str, reason: str, offer: str, tone: str, channel: st
         f"Тон: {TONE_HINT[tone]}.\n"
         f"Канал: {CHANNEL_HINT.get(channel, channel)}."
     )
-    if trigger == "child_checkup":
-        user += "\nПациент — ребёнок, сообщение читает родитель: обращайся к родителю, а {name} — имя ребёнка."
+    if child or trigger == "child_checkup":
+        user += ("\nПациент — ребёнок, сообщение читает родитель. Начни так: «Здравствуйте! Это клиника «Ильфа», "
+                 "пациент — {name}.» и дальше обращайся к родителю.")
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-def check_text(text: str, history: list[str], trigger: str) -> bool:
+def check_text(text: str, history: list[str], trigger: str, child: bool = False) -> bool:
     """Автопроверка ответа модели: длина, плейсхолдер, без давления, без чужого лечения."""
     if not text or len(text) > MAX_LEN or text.count("{name}") != 1 \
             or FORBIDDEN.search(text) or CAPS.search(text) or "Ильф" not in text:
@@ -88,7 +89,7 @@ def check_text(text: str, history: list[str], trigger: str) -> bool:
         return False
     low = text.casefold()
     for category, pattern in SERVICE_WORDS.items():
-        allowed = category in history or (category == "Детская" and trigger == "child_checkup")
+        allowed = category in history or (category == "Детская" and (child or trigger == "child_checkup"))
         if not allowed and re.search(pattern, low):
             return False
     return True
@@ -120,16 +121,16 @@ def api_key() -> str | None:
 
 
 def generate_text(trigger: str, reason: str, offer: str, tone: str, channel: str, history: list[str],
-                  call=gigachat_call) -> str | None:
+                  call=gigachat_call, child: bool = False) -> str | None:
     """Текст от LLM или None, если ответ не прошёл проверку (тогда берётся шаблон).
     Если нейросеть недоступна — LLMUnavailable. call подменяется в тестах."""
-    messages = build_messages(trigger, reason, offer, tone, channel, history)
+    messages = build_messages(trigger, reason, offer, tone, channel, history, child)
     for _ in range(2):  # одна повторная попытка, если текст не прошёл проверку
         try:
             text = call(messages).strip().strip('"«»')
         except Exception as exc:  # нет сети, неверный ключ, лимиты — демо не должно падать
             raise LLMUnavailable(type(exc).__name__) from exc
-        if check_text(text, history, trigger):
+        if check_text(text, history, trigger, child):
             return text
     return None
 

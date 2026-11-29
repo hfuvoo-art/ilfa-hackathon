@@ -27,6 +27,11 @@ _BRACES_START = re.compile(r"^\s*брекет[\s-]*систем|(?:устано�
 # Снятие брекетов/аппарата и ретенция (ретейнер, ретенционная каппа) — активная коррекция закончилась.
 _ORTHO_FINISH = re.compile(r"снятие\s+брекет|комплексное\s+снятие|снятие\s+(?:коронки\s+\()?аппарат|ретейнер|ретенцион")
 
+# Ребёнок: детские услуги (кроме щёток/паст — их покупают и взрослые) или детская гигиена
+# «прикус до 6 лет» / «с 6 до 12 лет», которая лежит в категории «Гигиена», а не «Детская».
+_CHILD_PRODUCT = re.compile(r"щетк|щётк|паст|леденц|ополаск")
+_CHILD_HYGIENE = re.compile(r"прикус\W*\s+до\s+6|с\s+6\s+до\s+12")
+
 # Что ещё допускаем у пациента «только гигиена»: зубные щётки и пасты лежат в «Прочее».
 _HYGIENE_ONLY_ALLOWED = {"Гигиена", "Прочее"}
 
@@ -161,9 +166,19 @@ def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str
 def _visit_services(items: pd.DataFrame) -> str:
     """Категории услуг визита строчными буквами, от самой дорогой: «консультация», «гигиена, терапия»."""
     if items.empty:
-        return "без услуг"
+        return "в карточке нет услуг"
     by_sum = items.groupby("category")["sum"].sum().sort_values(ascending=False)
     return ", ".join(c.lower() for c in by_sum.index)
+
+
+def is_child_patient(items: pd.DataFrame) -> bool:
+    """Пациент — ребёнок (SMS читает родитель). Точнее, чем patients.is_child из etl:
+    не считает детьми покупателей детской щётки и находит детей с детской гигиеной."""
+    if items.empty:
+        return False
+    names = items["service_name"].fillna("").str.casefold()
+    child_service = (items["category"] == "Детская") & ~names.str.contains(_CHILD_PRODUCT)
+    return bool((child_service | names.str.contains(_CHILD_HYGIENE)).any())
 
 
 def select_for_queue(triggers: list[Trigger], config: dict) -> Trigger | None:
@@ -242,7 +257,7 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
                 and days_since_last > t["sleeping_valuable"]["period_days"]):
             found.append(_make("sleeping_valuable", ctx, patient, last_visit))
 
-        is_child = bool(patient.get("is_child"))
+        is_child = is_child_patient(items)
         if is_child and days_since_last > t["child_checkup"]["period_days"]:
             found.append(_make("child_checkup", ctx, patient, last_visit))
 

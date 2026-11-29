@@ -17,12 +17,13 @@ def all_texts():
         reasons = [spec[k] for k in ("reason", "reason_school", "reason_vacation") if k in spec]
         for reason in reasons:
             for tone in TONES:
-                yield code, tone, render_template(code, tone, reason)
+                for child in (False, True):
+                    yield code, tone, render_template(code, tone, reason, child)
 
 
 class TemplatesTests(unittest.TestCase):
     def test_every_trigger_and_tone_has_text(self):
-        self.assertEqual(len(list(all_texts())), 10 * len(TONES))  # seasonal — два варианта
+        self.assertEqual(len(list(all_texts())), 10 * len(TONES) * 2)  # seasonal — два варианта; взрослый/ребёнок
 
     def test_length_with_real_name_fits_sms(self):
         for code, tone, text in all_texts():
@@ -39,6 +40,24 @@ class TemplatesTests(unittest.TestCase):
         for code, tone, text in all_texts():
             self.assertNotRegex(text, r"[Пп]рош(ло|ёл)\s+(почти\s+)?(полгода|год)", (code, tone))
         self.assertIn("Давно не были на профессиональной гигиене", render_template("hygiene_due", "care"))
+
+    def test_child_texts_address_parent(self):
+        for tone in TONES:
+            for code in ("hygiene_due", "lost_after_first", "child_checkup"):
+                text = render_template(code, tone, child=True)
+                self.assertTrue(text.startswith("Здравствуйте"), (code, tone))  # не «Маша, здравствуйте»
+                self.assertIn("пациент — {name}", text)
+        # детский осмотр всегда для родителя, даже если флаг не передали
+        self.assertTrue(render_template("child_checkup", "care").startswith("Здравствуйте"))
+
+    def test_no_promises_or_wrong_claims(self):
+        for code, tone, text in all_texts():
+            self.assertNotRegex(text, r"[Вв]сё пройдёт|без боли|сохранить результат|лучшая", (code, tone))
+
+    def test_no_repeated_phrases(self):
+        for code, tone, text in all_texts():
+            self.assertLessEqual(text.count("удобное"), 1, (code, tone))
+            self.assertLessEqual(text.count("результат"), 1, (code, tone))
 
     def test_tones_differ(self):
         texts = {tone: render_template("hygiene_due", tone) for tone in TONES}

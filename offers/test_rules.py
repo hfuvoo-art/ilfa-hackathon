@@ -4,7 +4,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from offers.rules import Trigger, build_context, days_word, find_triggers, load_config, prepare_items, select_for_queue
+from offers.rules import (Trigger, build_context, days_word, find_triggers, is_child_patient, load_config,
+                          prepare_items, select_for_queue)
 
 AS_OF = date(2026, 9, 30)
 
@@ -136,6 +137,26 @@ class TriggerRulesTests(unittest.TestCase):
         self.assertEqual(select_for_queue([tr("child_checkup"), tr("unfinished_ortho")], config).code,
                          "child_checkup")
         self.assertIsNone(select_for_queue([], config))
+
+    def test_child_detection(self):
+        def items(*rows):
+            return pd.DataFrame(rows, columns=["service_name", "category"])
+        # детская гигиена лежит в «Гигиена», но это ребёнок
+        self.assertTrue(is_child_patient(items(
+            ("Профессиональная гигиена полости рта \"сменный\" прикус с 6 до 12 лет", "Гигиена"))))
+        self.assertTrue(is_child_patient(items(
+            ("Профессиональная гигиена полости рта \"временный\" прикус до 6 лет", "Гигиена"))))
+        self.assertTrue(is_child_patient(items(("Лечение кариеса молочного зуба", "Детская"))))
+        # купил детскую щётку — ещё не ребёнок; подростковая гигиена «с 12 лет» — не ребёнок
+        self.assertFalse(is_child_patient(items(("Детская зубная щетка Revyline Baby S3900", "Детская"))))
+        self.assertFalse(is_child_patient(items(
+            ("Профессиональная гигиена полости рта \"постоянный\" прикус с 12 лет", "Гигиена"))))
+        self.assertFalse(is_child_patient(items()))
+
+    def test_single_visit_without_services_reason(self):
+        found = run([(ago(120), [])], full=True)
+        lost = [t for t in found if t.code == "lost_after_first"][0]
+        self.assertIn("(в карточке нет услуг)", lost.reason)
 
     def test_days_word(self):
         self.assertEqual([days_word(n) for n in (1, 2, 5, 11, 12, 21, 22, 111, 148, 202)],

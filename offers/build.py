@@ -17,7 +17,7 @@ from datetime import date
 
 import pandas as pd
 
-from offers.rules import build_context, find_triggers, load_config, prepare_items, select_for_queue
+from offers.rules import build_context, find_triggers, is_child_patient, load_config, prepare_items, select_for_queue
 from offers.tags import build_comment_tags, choose_tone
 from offers.llm import LLMUnavailable, api_key, generate_text, gigachat_call
 from offers.templates import render_template
@@ -61,9 +61,11 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
     rows = []
     for patient in patients.to_dict("records"):
         pid = patient["patient_id"]
-        t = select_for_queue(find_triggers(patient, items_by_patient.get(pid, empty), ctx), config)
+        patient_items = items_by_patient.get(pid, empty)
+        t = select_for_queue(find_triggers(patient, patient_items, ctx), config)
         if t is not None:
-            tone = choose_tone(t.tone, tags_by_patient.get(pid, set()), bool(patient.get("is_child")))
+            child = is_child_patient(patient_items)
+            tone = choose_tone(t.tone, tags_by_patient.get(pid, set()), child)
             rows.append({
                 "offer_id": f"{pid}-{t.code}",  # стабильный: контакты из app не теряют ссылку после пересчёта
                 "patient_id": pid,
@@ -72,18 +74,19 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
                 "offer": t.offer,
                 "tone": tone,
                 "channel": config["triggers"][t.code]["channel"],
-                "text": render_template(t.code, tone, t.reason),
+                "text": render_template(t.code, tone, t.reason, child),
                 "priority": t.priority,
                 "expected_value": t.expected_value,
                 "due_date": t.due_date,
                 "generated_by": "template",
+                "_child": child,  # служебное, в базу не пишется
             })
-    offers = pd.DataFrame(rows, columns=OFFER_COLUMNS)
+    offers = pd.DataFrame(rows, columns=OFFER_COLUMNS + ["_child"])
     if llm_limit > 0 and len(offers):
         history = {p["patient_id"]: [c.strip() for c in (p.get("categories") or "").split(",") if c.strip()]
                    for p in patients.to_dict("records")}
         add_llm_texts(offers, history, llm_limit, call, cache)
-    return offers, tags
+    return offers[OFFER_COLUMNS], tags
 
 
 def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: int, call,
@@ -107,7 +110,7 @@ def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: in
         else:
             try:
                 text = generate_text(row["trigger"], row["reason"], row["offer"], row["tone"], row["channel"],
-                                     history.get(row["patient_id"], []), call=call)
+                                     history.get(row["patient_id"], []), call=call, child=bool(row["_child"]))
             except LLMUnavailable as exc:
                 print(f"LLM недоступна ({exc}): остальные тексты — шаблоны")
                 break
