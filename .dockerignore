@@ -1,0 +1,17 @@
+# В образ попадает только код. Данные пациентов и секреты остаются на диске
+# и подключаются при запуске через том ./data (см. docker-compose.yml).
+data/
+.env
+.env.*
+!.env.example
+*.xls
+*.xlsx
+*.rar
+*.zip
+*.db
+*.sqlite
+*.csv
+*.parquet
+.git/
+**/__pycache__/
+.venv/

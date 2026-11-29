@@ -68,6 +68,11 @@ def header(title: str, purpose: str):
 
 
 def source_badge():
-    h = get("/health")
-    if h["source"] == "fixtures":
+    """Откуда данные на экране: на защите это должно быть видно всегда."""
+    s = get("/stats")
+    if s["source"] == "fixtures":
         st.caption("⚠️ Сейчас показаны **фейковые данные**. Настоящая база подключится сама, когда etl/ её построит.")
+    elif s["period"]:
+        start, end = (ru_date(d) for d in s["period"])
+        patients = f"{s['patients']:,}".replace(",", "\u00a0")
+        st.caption(f"Данные: реальная обезличенная база клиники, {patients} пациентов, визиты с {start} по {end}.")
