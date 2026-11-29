@@ -61,6 +61,11 @@ class TemplatesTests(unittest.TestCase):
             self.assertLessEqual(text.casefold().count("лечени"), 1, (code, tone))
             self.assertLessEqual(text.casefold().count("врач"), 1, (code, tone))
 
+    def test_official_style_no_colloquialisms(self):
+        for code, tone, text in all_texts():
+            self.assertNotRegex(text, r"недолг|не больно|небольно|Запишем\?|виделись|будет рад|«Ильфы»", (code, tone))
+            self.assertIn("клиника «Ильфа»", text.replace("Клиника", "клиника"), (code, tone))
+
     def test_tones_differ(self):
         texts = {tone: render_template("hygiene_due", tone) for tone in TONES}
         self.assertEqual(len(set(texts.values())), len(TONES))
