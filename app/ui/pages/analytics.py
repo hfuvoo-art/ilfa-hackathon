@@ -2,10 +2,11 @@ import json
 
 import streamlit as st
 
-from api_client import get
+from api_client import get, source_badge
 
 st.title("Графики и выводы")
 st.caption("Выводы аналитика по всей базе. Обновляются раз в 10 минут и сразу после загрузки новых визитов.")
+source_badge()
 
 # Цвета графиков аналитика → цвета темы сайта (.streamlit/config.toml). Сами графики не меняем.
 THEME_COLORS = {"#175b8a": "#2E8A80", "#087e79": "#7C9AA2", "#b96d28": "#C25A70"}
