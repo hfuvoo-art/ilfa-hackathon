@@ -104,6 +104,16 @@ class BuildWithLLMTests(unittest.TestCase):
         self.assertEqual(set(offers["generated_by"]), {"llm"})
         self.assertEqual(offline.sent, [])
 
+    def test_stale_cache_failing_new_checks_is_regenerated(self):
+        con = make_db()
+        build(con, llm_limit=10, call=FakeLLM(GOOD))
+        # «старый» текст из кэша, который не проходит текущую проверку (как до ужесточения правил)
+        con.execute("UPDATE offers SET text = ?", (REAL_BAD[0],))
+        fresh = FakeLLM(GOOD)
+        offers = build(con, llm_limit=10, call=fresh)
+        self.assertTrue(fresh.sent)  # в нейросеть сходили заново
+        self.assertNotIn(REAL_BAD[0], set(offers["text"]))
+
     def test_limit_takes_top_priority_only(self):
         con = make_db()
         offers = build(con, llm_limit=1, call=FakeLLM(GOOD))

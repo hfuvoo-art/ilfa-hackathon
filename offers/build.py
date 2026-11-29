@@ -19,7 +19,7 @@ import pandas as pd
 
 from offers.rules import build_context, find_triggers, is_child_patient, load_config, prepare_items, select_for_queue
 from offers.tags import build_comment_tags, choose_tone
-from offers.llm import LLMUnavailable, api_key, generate_text, gigachat_call
+from offers.llm import LLMUnavailable, api_key, check_text, generate_text, gigachat_call
 from offers.templates import render_template
 
 OFFER_COLUMNS = ["offer_id", "patient_id", "trigger", "reason", "offer", "tone", "channel", "text",
@@ -93,8 +93,9 @@ def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: in
                   cache: pd.DataFrame | None) -> None:
     """Тексты от LLM для топ-limit офферов по приоритету (на месте, в таблице offers).
 
-    Кэш: если в прошлой таблице offers у того же оффера был LLM-текст с тем же поводом и тоном,
-    берём его и не ходим в нейросеть повторно.
+    Кэш: если в прошлой таблице offers у того же оффера был LLM-текст с тем же поводом и тоном
+    и он проходит ТЕКУЩУЮ проверку check_text — берём его и не ходим в нейросеть повторно.
+    Ужесточили проверку — старые тексты, которые её не проходят, генерируются заново.
     """
     cached = {}
     if cache is not None and len(cache) and "generated_by" in cache:
@@ -104,13 +105,16 @@ def add_llm_texts(offers: pd.DataFrame, history: dict[str, list[str]], limit: in
     for i in offers.sort_values("priority", ascending=False).index[:limit]:
         row = offers.loc[i]
         old = cached.get(row["offer_id"])
-        if old and old["reason"] == row["reason"] and old["tone"] == row["tone"]:
+        child = bool(row["_child"])
+        patient_history = history.get(row["patient_id"], [])
+        if (old and old["reason"] == row["reason"] and old["tone"] == row["tone"]
+                and check_text(old["text"], patient_history, row["trigger"], child)):
             text = old["text"]
             from_cache += 1
         else:
             try:
                 text = generate_text(row["trigger"], row["reason"], row["offer"], row["tone"], row["channel"],
-                                     history.get(row["patient_id"], []), call=call, child=bool(row["_child"]))
+                                     patient_history, call=call, child=child)
             except LLMUnavailable as exc:
                 print(f"LLM недоступна ({exc}): остальные тексты — шаблоны")
                 break
