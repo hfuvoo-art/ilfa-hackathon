@@ -1,0 +1,43 @@
+"""Проверки шаблонов: все сочетания повод × тон. Запуск: python -m unittest offers.test_templates"""
+import re
+import unittest
+
+import yaml
+
+from offers.rules import CONFIG_PATH
+from offers.templates import MAX_LEN, render_template
+
+TONES = ["care", "calm", "reliability", "light"]
+CONFIG = yaml.safe_load(open(CONFIG_PATH, encoding="utf-8"))
+LONG_NAME = "Константин Александрович"  # имя подставится вместо {name}
+
+
+def all_texts():
+    for code, spec in CONFIG["triggers"].items():
+        reasons = [spec[k] for k in ("reason", "reason_school", "reason_vacation") if k in spec]
+        for reason in reasons:
+            for tone in TONES:
+                yield code, tone, render_template(code, tone, reason)
+
+
+class TemplatesTests(unittest.TestCase):
+    def test_every_trigger_and_tone_has_text(self):
+        self.assertEqual(len(list(all_texts())), 10 * len(TONES))  # seasonal — два варианта
+
+    def test_length_with_real_name_fits_sms(self):
+        for code, tone, text in all_texts():
+            self.assertLessEqual(len(text.replace("{name}", LONG_NAME)), MAX_LEN, (code, tone))
+
+    def test_name_placeholder_and_no_pressure(self):
+        for code, tone, text in all_texts():
+            self.assertEqual(text.count("{name}"), 1, (code, tone))
+            self.assertNotRegex(text, r"!!|акци|скидк|срочно", (code, tone))
+            self.assertIsNone(re.search(r"\b[А-ЯЁ]{4,}\b", text), (code, tone))  # без капса
+
+    def test_tones_differ(self):
+        texts = {tone: render_template("hygiene_due", tone) for tone in TONES}
+        self.assertEqual(len(set(texts.values())), len(TONES))
+
+
+if __name__ == "__main__":
+    unittest.main()

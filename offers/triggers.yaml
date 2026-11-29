@@ -1,0 +1,120 @@
+# Каталог триггеров (поводов для контакта с пациентом).
+# Коды триггеров и тонов — строго из shared/DATA_CONTRACT.md.
+#
+# Поля:
+#   reason      — повод с конкретным событием из истории (уходит в offers.reason):
+#                 {date} — дата события дд.мм.гггг, {days} — сколько дней прошло на дату отчёта,
+#                 {services} — категории услуг визита
+#   condition   — условие словами; сама логика в offers/rules.py
+#   offer       — что предлагаем (offers.offer)
+#   tone        — тон по умолчанию; может поменяться по тегам комментариев (шаг 2)
+#   category    — категория услуги, по среднему чеку которой считаем ожидаемую выручку;
+#                 null — берём средний чек самого пациента
+#   channel     — канал: call (дорогое лечение, нужен разговор) или sms
+#   period_days — срок, после которого повод «созрел»; просрочка повышает срочность
+#   p_response  — ДОПУЩЕНИЕ: оценка вероятности отклика. Не из данных, а экспертная
+#                 прикидка до пилота. Уточняется по результатам A/B-теста.
+
+settings:
+  # Очередь «Кому позвонить»: один повод на пациента.
+  # Сначала поводы из этого списка, в этом порядке (демо-поводы; другие их не вытесняют).
+  # Остальные — по убыванию priority, при равенстве — по коду повода (по алфавиту).
+  # Порядок подтвердила аналитик (Вика) 29.11.
+  queue_order: [hygiene_due, lost_after_first]
+  ltv_quantile: 0.8          # «ценный» пациент — выручка в верхних 20%
+  max_urgency: 2.0           # срочность растёт от 1 до 2 по мере просрочки
+
+triggers:
+  implant_control:
+    reason: "Последний этап имплантации {date}, прошло {days}"
+    condition: "была коронка на имплантат, с последнего этапа имплантации прошло >= period_days"
+    offer: "Контрольный осмотр импланта и профессиональная гигиена"
+    tone: reliability
+    channel: sms
+    category: Гигиена
+    period_days: 330
+    p_response: 0.35
+
+  hygiene_due:
+    reason: "Последняя профессиональная гигиена {date}, прошло {days}"
+    condition: "последняя гигиена была >= period_days назад"
+    offer: "Плановая профессиональная гигиена"
+    tone: care
+    channel: sms
+    category: Гигиена
+    period_days: 180
+    p_response: 0.25
+
+  hygiene_only:
+    reason: "Все платные визиты — только гигиена, последняя {date}"
+    condition: "все платные услуги — гигиена (плюс средства ухода из «Прочее»)"
+    offer: "Бережная диагностика: проверить зубы на скрытый кариес"
+    tone: light
+    channel: sms
+    category: Терапия
+    period_days: null
+    p_response: 0.15
+
+  unfinished_implant:
+    reason: "Этап имплантации {date} без коронки на имплантат, прошло {days}"
+    reason_planning: "Планирование имплантации {date} без установки имплантата, прошло {days}"
+    condition: "установлен имплантат без последующей коронки (>= period_days с последнего этапа) или КТ/консультация по имплантации без установки"
+    offer: "Продолжить лечение: следующий этап и гарантия на результат"
+    tone: reliability
+    channel: call
+    category: Имплантация
+    period_days: 90
+    p_response: 0.30
+
+  unfinished_ortho:
+    reason: "Последний ортодонтический визит {date}, прошло {days}"
+    condition: "идёт ортодонтическое лечение (брекеты/коррекция), нет снятия брекетов, с последнего ортодонтического визита > period_days"
+    offer: "Вернуться на плановую коррекцию"
+    tone: care
+    channel: call
+    category: Ортодонтия
+    period_days: 60
+    p_response: 0.40
+
+  lost_after_first:
+    reason: "Единственный визит {date} ({services}), прошло {days}"
+    condition: "ровно 1 визит, с него прошло > period_days"
+    offer: "Приглашение на осмотр к врачу"
+    tone: care
+    channel: sms
+    category: null
+    period_days: 90
+    p_response: 0.08
+
+  sleeping_valuable:
+    reason: "Последний визит постоянного пациента {date}, прошло {days}"
+    condition: "выручка в верхних 20%, >= 2 платных визита, с последнего визита > period_days"
+    offer: "Персональное приглашение к своему врачу"
+    tone: care
+    channel: call
+    category: null
+    period_days: 180
+    p_response: 0.15
+
+  child_checkup:
+    reason: "Последний визит ребёнка {date}, прошло {days}"
+    condition: "были детские услуги, с последнего визита > period_days"
+    offer: "Осмотр ребёнка и профилактика"
+    tone: calm
+    channel: sms
+    category: Детская
+    period_days: 180
+    p_response: 0.30
+
+  seasonal:
+    reason_school: "Скоро 1 сентября — хорошее время проверить зубы ребёнка"
+    reason_vacation: "Перед отпуском лучше проверить зубы, чтобы ничего не беспокоило в поездке"
+    condition: "август — дети (перед школой); май–июнь — все, кто не был >= period_days"
+    offer: "Осмотр перед школой или поездкой"
+    tone: light
+    channel: sms
+    category: Гигиена
+    period_days: 120
+    p_response: 0.10
+    months_school: [8]
+    months_vacation: [5, 6]
