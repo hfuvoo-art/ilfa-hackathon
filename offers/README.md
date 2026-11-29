@@ -26,7 +26,7 @@ docker compose run --rm api python -m offers.build
 
 1. В корне репозитория создать `.env` (из `.env.example`) и вписать ключ: `LLM_API_KEY=<Authorization key из developers.sber.ru>`.
    Файл `.env` в git не попадает. Для корпоративного доступа: `LLM_SCOPE=GIGACHAT_API_CORP` (по умолчанию `GIGACHAT_API_PERS`).
-   Модель: `LLM_MODEL` (по умолчанию `GigaChat`; можно `GigaChat-Pro`, `GigaChat-Max`, если доступны).
+   Модель: `LLM_MODEL` (по умолчанию `GigaChat-2`; список доступных показывает `python -m offers.llm`).
 2. `python -m offers.build --llm` — тексты для топ-50 офферов по приоритету пишет GigaChat, остальные — шаблоны.
    `--llm 200` — для топ-200.
 3. Готовые LLM-тексты кэшируются в таблице `offers`: при следующем запуске, если повод и тон не изменились,

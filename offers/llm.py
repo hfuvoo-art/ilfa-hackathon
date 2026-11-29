@@ -83,7 +83,7 @@ def gigachat_call(messages: list[dict]) -> str:
     from gigachat.models import Chat, Messages, MessagesRole
 
     roles = {"system": MessagesRole.SYSTEM, "user": MessagesRole.USER}
-    model = os.environ.get("LLM_MODEL", "GigaChat")  # свежие версии библиотеки требуют модель явно
+    model = os.environ.get("LLM_MODEL", "GigaChat-2")  # свежие версии библиотеки требуют модель явно
     chat = Chat(model=model, messages=[Messages(role=roles[m["role"]], content=m["content"]) for m in messages],
                 temperature=0.7, max_tokens=200)
     # verify_ssl_certs=False — упрощение для хакатона: у GigaChat сертификат Минцифры, которого нет
@@ -125,7 +125,7 @@ def diagnose() -> None:
     key = api_key()
     print("Версия библиотеки gigachat:", getattr(gigachat, "__version__", "неизвестна"))
     print("Ключ LLM_API_KEY:", f"есть, {len(key)} символов" if key else "НЕТ (проверьте .env)")
-    print("Scope:", os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"), "| Модель:", os.environ.get("LLM_MODEL", "GigaChat"))
+    print("Scope:", os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"), "| Модель:", os.environ.get("LLM_MODEL", "GigaChat-2"))
     if not key:
         return
     try:
