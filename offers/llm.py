@@ -68,7 +68,7 @@ FORBIDDEN = re.compile(
     r"|прош(ло|ёл|ел)\s+(уже\s+)?(почти\s+)?(полгода|год|\d+\s+месяц)"  # сроки модель не придумывает
     r"|достаточно времени|уже близко|уже скоро|обеспеч|гарантию на результат|гарантия на результат"
     r"|сохран\w*\s+результат|надёжност\w*\s+результат|надежност\w*\s+результат"
-    r"|полгода|\bгода?\b|месяц|\d{2}\.\d{2}\.\d{4}"  # сроки и даты модель не называет
+    r"|полгода|\bгода?\b|месяц|недел|\bдн(я|ей)\b|\bдень\b|\d{2}\.\d{2}\.\d{4}"  # сроки и даты модель не называет
     r"|рекоменд|персональн\w*\s+приглашени|малыш"
     r"|вс[её] пройд[её]т|любое удобное|в любое время|помнит|ждёт вас|ждет вас|ждёт на|ждет на|видели нас",
     re.IGNORECASE,
@@ -104,6 +104,12 @@ def check_text(text: str, history: list[str], trigger: str, child: bool = False,
     if tone is not None and tone != "reliability" and re.search(r"гарант", text, re.IGNORECASE):
         return False  # гарантия — только в тоне «надёжность»
     low = text.casefold()
+    # Статус лечения модель не додумывает: «после лечения» — когда оно не закончено,
+    # «продолжение лечения» — когда никакого лечения не идёт.
+    if trigger.startswith("unfinished") and re.search(r"после\s+\w*\s*лечени|заверш[её]нн", low):
+        return False
+    if not trigger.startswith("unfinished") and re.search(r"продолж\w*\s+(вашего\s+)?лечени", low):
+        return False
     for category, pattern in SERVICE_WORDS.items():
         allowed = category in history or (category == "Детская" and (child or trigger == "child_checkup"))
         if not allowed and re.search(pattern, low):
