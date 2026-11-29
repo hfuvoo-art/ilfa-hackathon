@@ -113,9 +113,23 @@ def _last(items: pd.DataFrame, mask) -> date | None:
     return max(dates) if len(dates) else None
 
 
-def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str | None = None) -> Trigger:
-    """Собирает триггер: срок, ожидаемая выручка и приоритет."""
+def days_word(n: int) -> str:
+    """«1 день», «2 дня», «5 дней», «21 день», «111 дней»."""
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} день"
+    if 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        return f"{n} дня"
+    return f"{n} дней"
+
+
+def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str | None = None,
+          services: str = "") -> Trigger:
+    """Собирает триггер: повод с датой события, срок, ожидаемая выручка и приоритет."""
     spec = ctx.config["triggers"][code]
+    reason = reason or spec["reason"]
+    if event_date is not None:
+        reason = reason.format(date=event_date.strftime("%d.%m.%Y"),
+                               days=days_word((ctx.as_of - event_date).days), services=services)
     period = spec.get("period_days")
     max_urgency = ctx.config["settings"]["max_urgency"]
 
@@ -134,7 +148,7 @@ def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str
     expected = round(float(check) * spec["p_response"], 2)
     return Trigger(
         code=code,
-        reason=reason or spec["reason"],
+        reason=reason,
         offer=spec["offer"],
         tone=spec["tone"],
         category=category,
@@ -142,6 +156,28 @@ def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str
         expected_value=expected,
         priority=round(expected * urgency, 2),
     )
+
+
+def _visit_services(items: pd.DataFrame) -> str:
+    """Категории услуг визита строчными буквами, от самой дорогой: «консультация», «гигиена, терапия»."""
+    if items.empty:
+        return "без услуг"
+    by_sum = items.groupby("category")["sum"].sum().sort_values(ascending=False)
+    return ", ".join(c.lower() for c in by_sum.index)
+
+
+def select_for_queue(triggers: list[Trigger], config: dict) -> Trigger | None:
+    """Один повод на пациента для очереди «Кому позвонить».
+
+    1. Поводы из settings.queue_order — в порядке списка (демо-поводы, их не вытесняют другие).
+    2. Остальные — по убыванию priority.
+    3. При равенстве — по коду повода по алфавиту, чтобы выбор был однозначным.
+    """
+    if not triggers:
+        return None
+    order = config["settings"]["queue_order"]
+    rank = {code: i for i, code in enumerate(order)}
+    return min(triggers, key=lambda t: (rank.get(t.code, len(order)), -t.priority, t.code))
 
 
 def _days(ctx: Context, d: date | None) -> int | None:
@@ -175,7 +211,8 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     if no_crown_after_install and _days(ctx, last_implant_stage or install) >= t["unfinished_implant"]["period_days"]:
         found.append(_make("unfinished_implant", ctx, patient, last_implant_stage or install))
     elif planning_without_install and _days(ctx, planning) >= 30:
-        found.append(_make("unfinished_implant", ctx, patient, planning))
+        found.append(_make("unfinished_implant", ctx, patient, planning,
+                           reason=t["unfinished_implant"]["reason_planning"]))
 
     # --- Ортодонтия ---
     ortho_active = _last(items, (ev == "braces_start") | (ev == "braces_adjustment"))
@@ -193,13 +230,13 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
 
     paid_categories = set(items.loc[items["sum"] > 0, "category"])
     if "Гигиена" in paid_categories and paid_categories <= _HYGIENE_ONLY_ALLOWED:
-        found.append(_make("hygiene_only", ctx, patient, None))
+        found.append(_make("hygiene_only", ctx, patient, last_hygiene))
 
     # --- Возврат пациентов ---
     if days_since_last is not None:
         last_visit = ctx.as_of - timedelta(days=days_since_last)
         if patient.get("n_visits") == 1 and days_since_last > t["lost_after_first"]["period_days"]:
-            found.append(_make("lost_after_first", ctx, patient, last_visit))
+            found.append(_make("lost_after_first", ctx, patient, last_visit, services=_visit_services(items)))
 
         if ((patient.get("revenue") or 0) >= ctx.ltv_threshold and (patient.get("n_paid_visits") or 0) >= 2
                 and days_since_last > t["sleeping_valuable"]["period_days"]):
@@ -218,4 +255,4 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
             elif month in s["months_vacation"]:
                 found.append(_make("seasonal", ctx, patient, None, reason=s["reason_vacation"]))
 
-    return sorted(found, key=lambda x: x.priority, reverse=True)
+    return sorted(found, key=lambda x: (-x.priority, x.code))

@@ -15,7 +15,7 @@ from datetime import date
 
 import pandas as pd
 
-from offers.rules import build_context, find_triggers, load_config, prepare_items
+from offers.rules import build_context, find_triggers, load_config, prepare_items, select_for_queue
 from offers.tags import build_comment_tags, choose_tone
 from offers.templates import render_template
 
@@ -36,7 +36,8 @@ def load_tables(con) -> dict[str, pd.DataFrame]:
 
 def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
             patient_ids: list[str] | None = None) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Офферы и теги. Средние чеки и порог LTV считаются по всем пациентам,
+    """Офферы (один на пациента, см. select_for_queue) и теги.
+    Средние чеки и порог LTV считаются по всем пациентам,
     даже если пересчитываем одного (иначе приоритеты не сравнимы)."""
     config = load_config()
     items = prepare_items(tables["visits"], tables["visit_items"], tables["services"])
@@ -56,7 +57,8 @@ def compute(tables: dict[str, pd.DataFrame], as_of: date | None = None,
     rows = []
     for patient in patients.to_dict("records"):
         pid = patient["patient_id"]
-        for t in find_triggers(patient, items_by_patient.get(pid, empty), ctx):
+        t = select_for_queue(find_triggers(patient, items_by_patient.get(pid, empty), ctx), config)
+        if t is not None:
             tone = choose_tone(t.tone, tags_by_patient.get(pid, set()), bool(patient.get("is_child")))
             rows.append({
                 "offer_id": f"{pid}-{t.code}",  # стабильный: контакты из app не теряют ссылку после пересчёта

@@ -1,10 +1,10 @@
 """Проверки правил триггеров на вымышленных пациентах. Запуск: python -m unittest offers.test_rules"""
 import unittest
-from datetime import date
+from datetime import date, timedelta
 
 import pandas as pd
 
-from offers.rules import build_context, find_triggers, prepare_items
+from offers.rules import Trigger, build_context, days_word, find_triggers, load_config, prepare_items, select_for_queue
 
 AS_OF = date(2026, 9, 30)
 
@@ -19,8 +19,14 @@ SERVICES = pd.DataFrame([
 ], columns=["service_name", "category", "is_chain_start"])
 
 
-def run(visits_spec, patient_extra=None, as_of=AS_OF):
-    """visits_spec: список (дата, [услуги]). Возвращает коды сработавших триггеров."""
+def ago(days):
+    """Дата за days дней до среза 30.09.2026 в формате ГГГГ-ММ-ДД."""
+    return (AS_OF - timedelta(days=days)).isoformat()
+
+
+def run(visits_spec, patient_extra=None, as_of=AS_OF, full=False):
+    """visits_spec: список (дата, [услуги]). Возвращает коды сработавших триггеров
+    (или сами триггеры, если full=True)."""
     cat = dict(zip(SERVICES.service_name, SERVICES.category))
     visits, items = [], []
     for i, (d, names) in enumerate(visits_spec, start=1):
@@ -36,7 +42,8 @@ def run(visits_spec, patient_extra=None, as_of=AS_OF):
     patient.update(patient_extra or {})
     patients = pd.DataFrame([patient])
     ctx = build_context(patients, it, as_of=as_of)
-    return [t.code for t in find_triggers(patient, it, ctx)]
+    found = find_triggers(patient, it, ctx)
+    return found if full else [t.code for t in found]
 
 
 class TriggerRulesTests(unittest.TestCase):
@@ -81,6 +88,59 @@ class TriggerRulesTests(unittest.TestCase):
         self.assertIn("child_checkup", run(child, {"is_child": True}))
         self.assertIn("seasonal", run(child, {"is_child": True}, as_of=date(2026, 8, 15)))
         self.assertNotIn("seasonal", run(child, {"is_child": True}))  # сентябрь — не сезон
+
+
+    # --- Доработка по заданию от 29.11: границы, повод с датой, один повод в очереди ---
+
+    def test_lost_after_first_boundary_89_90_91(self):
+        # условие «прошло больше 90 дней»: 90 — ещё рано, 91 — пора
+        self.assertNotIn("lost_after_first", run([(ago(89), ["Лечение кариеса"])]))
+        self.assertNotIn("lost_after_first", run([(ago(90), ["Лечение кариеса"])]))
+        self.assertIn("lost_after_first", run([(ago(91), ["Лечение кариеса"])]))
+
+    def test_hygiene_due_boundary_179_180_181(self):
+        # условие «прошло 180 дней и больше»: 179 — ещё рано, 180 и 181 — пора
+        hyg = "Профессиональная гигиена полости рта"
+        self.assertNotIn("hygiene_due", run([(ago(179), [hyg])]))
+        self.assertIn("hygiene_due", run([(ago(180), [hyg])]))
+        self.assertIn("hygiene_due", run([(ago(181), [hyg])]))
+
+    def test_reason_has_event_and_date(self):
+        lost = [t for t in run([("2026-05-05", ["Лечение кариеса"])], full=True) if t.code == "lost_after_first"][0]
+        self.assertEqual(lost.reason, "Единственный визит 05.05.2026 (терапия), прошло 148 дней")
+        hyg = [t for t in run([("2026-03-12", ["Профессиональная гигиена полости рта"]),
+                               ("2026-09-01", ["Лечение кариеса"])], full=True) if t.code == "hygiene_due"][0]
+        self.assertEqual(hyg.reason, "Последняя профессиональная гигиена 12.03.2026, прошло 202 дня")
+
+    def test_patient_with_two_reasons_gets_one_by_queue_order(self):
+        # один визит на гигиену 200 дней назад: подходят и hygiene_due, и lost_after_first
+        found = run([(ago(200), ["Профессиональная гигиена полости рта"])], full=True)
+        codes = {t.code for t in found}
+        self.assertTrue({"hygiene_due", "lost_after_first"} <= codes)
+        order = load_config()["settings"]["queue_order"]
+        self.assertEqual(select_for_queue(found, load_config()).code, order[0])
+
+    def test_other_triggers_do_not_displace_demo_ones(self):
+        # незавершённая имплантация дороже, но в очереди остаётся демо-повод
+        found = run([(ago(200), ["Установка имплантата"]),
+                     (ago(190), ["Профессиональная гигиена полости рта"])], full=True)
+        self.assertEqual(found[0].code, "unfinished_implant")  # по приоритету она первая
+        self.assertEqual(select_for_queue(found, load_config()).code, "hygiene_due")
+
+    def test_equal_priority_tie_broken_by_code(self):
+        def tr(code):
+            return Trigger(code, "", "", "care", None, AS_OF, 100.0, 100.0)
+        config = load_config()
+        self.assertEqual(select_for_queue([tr("unfinished_ortho"), tr("child_checkup")], config).code,
+                         "child_checkup")
+        self.assertEqual(select_for_queue([tr("child_checkup"), tr("unfinished_ortho")], config).code,
+                         "child_checkup")
+        self.assertIsNone(select_for_queue([], config))
+
+    def test_days_word(self):
+        self.assertEqual([days_word(n) for n in (1, 2, 5, 11, 12, 21, 22, 111, 148, 202)],
+                         ["1 день", "2 дня", "5 дней", "11 дней", "12 дней", "21 день", "22 дня",
+                          "111 дней", "148 дней", "202 дня"])
 
 
 if __name__ == "__main__":

@@ -38,7 +38,9 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(set(stored["generated_by"]), {"template"})
         # пациент «a»: один визит давно, гигиена — поводы есть, тон спокойный из-за комментария
         a = offers[offers["patient_id"] == "a"]
-        self.assertIn("lost_after_first", set(a["trigger"]))
+        self.assertEqual(len(a), 1)  # в очереди один повод на пациента
+        self.assertEqual(a["trigger"].iloc[0], "hygiene_due")  # подходили hygiene_due и lost_after_first
+        self.assertEqual(a["reason"].iloc[0], "Последняя профессиональная гигиена 01.03.2026, прошло 203 дня")
         self.assertEqual(set(a["tone"]), {"calm"})
         self.assertTrue(all("{name}" in t for t in a["text"]))
         tags = pd.read_sql("SELECT * FROM comment_tags", con)

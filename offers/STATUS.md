@@ -18,11 +18,15 @@
 - На полной базе: 1 182 оффера у 918 пациентов, ~3 с; перегенерация одного пациента ~0,1 с. Канал: `call` 88 (незавершённая имплантация/ортодонтия, ценные спящие), `sms` 1 094.
 - `offer_id` = `<patient_id>-<trigger>`: стабильный, поэтому отметки звонков в `contacts` не теряют ссылку после пересчёта.
 
+- Доработка по заданию Насти от 29.11: в `offers.reason` — конкретное событие и дата (дд.мм.гггг, дни на 30.09.2026); в очереди один повод на пациента (`select_for_queue`, порядок в `offers/README.md` и `settings.queue_order`); `hygiene_due` и `lost_after_first` не вытесняются другими поводами. Тесты на границы 89/90/91 и 179/180/181, на пациента с двумя поводами и на однозначный выбор при равном приоритете. Всего тестов 25, все проходят.
+- На полной базе после доработки: 918 офферов у 918 пациентов. `lost_after_first` 494, `hygiene_due` 277, `hygiene_only` 55, `unfinished_ortho` 41, `child_checkup` 29, `sleeping_valuable` 11, `unfinished_implant` 10, `implant_control` 1.
+- Команда сборки в Docker для app: `docker compose build api` → `docker compose run --rm api python -m offers.build` (см. `offers/README.md`).
+
 ## В работе
 - Шаг 5. LLM-тексты (GigaChat), кэш в `offers`, запасной вариант — шаблоны.
 
 ## Блокеры / жду от других
-- —
+- analytics (Вика): подтвердить порядок `hygiene_due` → `lost_after_first` в `settings.queue_order`.
 
 ## Отдал другим
 - app: таблицы `offers`, `comment_tags` и функция `offers.build.regenerate(patient_id)` (после merge PR).
