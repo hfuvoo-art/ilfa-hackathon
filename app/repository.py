@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from functools import lru_cache
 
 import pandas as pd
@@ -62,7 +63,7 @@ def _contacts_ddl() -> str:
 
 def add_contact(patient_id: str, result: str, offer_id: str | None = None, note: str | None = None) -> dict:
     row = {"patient_id": patient_id, "offer_id": offer_id, "result": result,
-           "note": note or "", "created_at": datetime.now()}
+           "note": note or "", "created_at": datetime.now(ZoneInfo(config.TIMEZONE)).replace(tzinfo=None)}
     if source() == "fixtures":
         row["contact_id"] = len(_memory_contacts) + 1
         _memory_contacts.append(row)
