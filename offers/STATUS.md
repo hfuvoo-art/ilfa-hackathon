@@ -14,11 +14,15 @@
 - Шаг 3. Шаблоны текстов: `offers/templates.py` (`render_template(trigger, tone, reason)`): приветствие по тону + суть повода + акцент по тону. Все 40 сочетаний (9 триггеров, у `seasonal` два варианта, × 4 тона) укладываются в 300 символов даже с длинным именем, ровно один `{name}`, без капса, «акций» и давления. Тесты: `python -m unittest offers.test_templates` (4 шт.).
 - В `child_checkup` текст обращён к родителю, имя ребёнка в скобках: пациент — ребёнок, а читает взрослый.
 
+- Шаг 4. `offers/build.py`: `python -m offers.build [--as-of ГГГГ-ММ-ДД]` заполняет `offers` и `comment_tags` по контракту; `regenerate(patient_id)` для кнопки в app. Тесты: `python -m unittest offers.test_build` (2 шт.).
+- На полной базе: 1 182 оффера у 918 пациентов, ~3 с; перегенерация одного пациента ~0,1 с. Канал: `call` 88 (незавершённая имплантация/ортодонтия, ценные спящие), `sms` 1 094.
+- `offer_id` = `<patient_id>-<trigger>`: стабильный, поэтому отметки звонков в `contacts` не теряют ссылку после пересчёта.
+
 ## В работе
-- Шаг 4. `offers/build.py`: `python -m offers.build` заполняет `offers` и `comment_tags`, функция `regenerate(patient_id)` для app.
+- Шаг 5. LLM-тексты (GigaChat), кэш в `offers`, запасной вариант — шаблоны.
 
 ## Блокеры / жду от других
 - —
 
 ## Отдал другим
-- —
+- app: таблицы `offers`, `comment_tags` и функция `offers.build.regenerate(patient_id)` (после merge PR).
