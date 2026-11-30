@@ -131,7 +131,7 @@ def gigachat_call(messages: list[dict]) -> str:
     # verify_ssl_certs=False — упрощение для хакатона: у GigaChat сертификат Минцифры, которого нет
     # в стандартном наборе. Для внедрения: скачать сертификат и передать ca_bundle_file.
     with GigaChat(credentials=api_key(), scope=os.environ.get("LLM_SCOPE", "GIGACHAT_API_PERS"),
-                  model=model, verify_ssl_certs=False, timeout=30) as giga:
+                  model=model, verify_ssl_certs=False, timeout=float(os.environ.get("LLM_TIMEOUT", 15))) as giga:
         return giga.chat(chat).choices[0].message.content.strip()
 
 

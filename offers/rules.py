@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import yaml
 
@@ -97,6 +98,7 @@ def prepare_items(visits: pd.DataFrame, items: pd.DataFrame, services: pd.DataFr
     df["event"] = [
         _event(n, c, s) for n, c, s in zip(df["service_name"], df["category"], df["is_chain_start"])
     ]
+    df["child_item"] = _child_items(df)  # считаем один раз для всех, а не на каждого пациента
     return df
 
 
@@ -116,9 +118,11 @@ def build_context(patients: pd.DataFrame, items: pd.DataFrame, as_of: date | Non
     return Context(as_of, avg_check, overall, ltv_threshold, config)
 
 
-def _last(items: pd.DataFrame, mask) -> date | None:
-    dates = items.loc[mask, "visit_date"]
-    return max(dates) if len(dates) else None
+def _last(dates: np.ndarray, mask: np.ndarray) -> date | None:
+    """Последняя дата среди услуг, отмеченных маской. На numpy: find_triggers зовётся для каждого
+    из ~2000 пациентов, и выборки pandas по маленьким табличкам были главным тормозом сборки."""
+    picked = dates[mask]
+    return max(picked) if len(picked) else None
 
 
 def days_word(n: int) -> str:
@@ -175,14 +179,20 @@ def _visit_services(items: pd.DataFrame) -> str:
     return ", ".join(c.lower() for c in categories)
 
 
+def _child_items(items: pd.DataFrame) -> pd.Series:
+    """Для каждой услуги: говорит ли она, что пациент — ребёнок."""
+    names = items["service_name"].fillna("").str.casefold()
+    child_service = (items["category"] == "Детская") & ~names.str.contains(_CHILD_PRODUCT)
+    return child_service | names.str.contains(_CHILD_HYGIENE)
+
+
 def is_child_patient(items: pd.DataFrame) -> bool:
     """Пациент — ребёнок (SMS читает родитель). Точнее, чем patients.is_child из etl:
     не считает детьми покупателей детской щётки и находит детей с детской гигиеной."""
     if items.empty:
         return False
-    names = items["service_name"].fillna("").str.casefold()
-    child_service = (items["category"] == "Детская") & ~names.str.contains(_CHILD_PRODUCT)
-    return bool((child_service | names.str.contains(_CHILD_HYGIENE)).any())
+    flags = items["child_item"] if "child_item" in items else _child_items(items)
+    return bool(flags.any())
 
 
 def _stage_service(items: pd.DataFrame, day: date, mask=None) -> str:
@@ -226,47 +236,50 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     """
     t = ctx.config["triggers"]
     found: list[Trigger] = []
-    ev = items["event"]
+    # Колонки один раз превращаем в массивы numpy — дальше все выборки по ним (быстро).
+    ev = items["event"].to_numpy(dtype=object)
+    cat = items["category"].to_numpy(dtype=object)
+    dates = items["visit_date"].to_numpy(dtype=object)
     days_since_last = _days(ctx, pd.to_datetime(patient["last_visit"]).date()) if patient.get("last_visit") else None
 
     # --- Имплантация ---
-    install = _last(items, ev == "implant_installation")
-    crown = _last(items, ev == "implant_crown")
-    planning = _last(items, ev == "implant_planning")
-    last_implant_stage = _last(items, items["category"] == "Имплантация")
+    install = _last(dates, ev == "implant_installation")
+    crown = _last(dates, ev == "implant_crown")
+    planning = _last(dates, ev == "implant_planning")
+    last_implant_stage = _last(dates, cat == "Имплантация")
 
     if crown is not None:
         last_stage = max(d for d in (install, crown) if d is not None)
         if _days(ctx, last_stage) >= t["implant_control"]["period_days"]:
             found.append(_make("implant_control", ctx, patient, last_stage,
-                               services=_stage_service(items, last_stage, ev.isin(["implant_crown", "implant_installation"]))))
+                               services=_stage_service(items, last_stage, np.isin(ev, ["implant_crown", "implant_installation"]))))
 
     no_crown_after_install = install is not None and (crown is None or crown < install)
     planning_without_install = planning is not None and (install is None or install < planning)
     if no_crown_after_install and _days(ctx, last_implant_stage or install) >= t["unfinished_implant"]["period_days"]:
         stage_day = last_implant_stage or install
         found.append(_make("unfinished_implant", ctx, patient, stage_day,
-                           services=_stage_service(items, stage_day, items["category"] == "Имплантация")))
+                           services=_stage_service(items, stage_day, cat == "Имплантация")))
     elif planning_without_install and _days(ctx, planning) >= 30:
         found.append(_make("unfinished_implant", ctx, patient, planning,
                            reason=t["unfinished_implant"]["reason_planning"],
                            services=_stage_service(items, planning, ev == "implant_planning")))
 
     # --- Ортодонтия ---
-    ortho_active = _last(items, (ev == "braces_start") | (ev == "braces_adjustment"))
-    ortho_finish = _last(items, ev == "braces_finish")
+    ortho_active = _last(dates, (ev == "braces_start") | (ev == "braces_adjustment"))
+    ortho_finish = _last(dates, ev == "braces_finish")
     # Лечение считаем незавершённым, если после последней коррекции не было снятия/ретенции.
     ortho_open = ortho_active is not None and (ortho_finish is None or ortho_finish < ortho_active)
-    last_ortho = _last(items, items["category"] == "Ортодонтия")
+    last_ortho = _last(dates, cat == "Ортодонтия")
     if ortho_open and _days(ctx, last_ortho) > t["unfinished_ortho"]["period_days"]:
         found.append(_make("unfinished_ortho", ctx, patient, last_ortho))
 
     # --- Гигиена ---
-    last_hygiene = _last(items, items["category"] == "Гигиена")
+    last_hygiene = _last(dates, cat == "Гигиена")
     if last_hygiene is not None and _days(ctx, last_hygiene) >= t["hygiene_due"]["period_days"]:
         found.append(_make("hygiene_due", ctx, patient, last_hygiene))
 
-    paid_categories = set(items.loc[items["sum"] > 0, "category"])
+    paid_categories = set(cat[items["sum"].to_numpy(dtype=float) > 0])
     if "Гигиена" in paid_categories and paid_categories <= _HYGIENE_ONLY_ALLOWED:
         found.append(_make("hygiene_only", ctx, patient, last_hygiene))
 
