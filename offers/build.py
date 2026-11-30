@@ -201,7 +201,10 @@ def regenerate(patient_id: str, con=None, call=gigachat_call) -> list[dict]:
     В базе меняется только строка этого пациента, остальная таблица не перезаписывается."""
     con = con if con is not None else get_engine()
     use_llm = 1 if (call is not gigachat_call or api_key()) else 0
-    new, _ = compute(load_tables(con), patient_ids=[patient_id], llm_limit=use_llm, call=call, use_model=False)
+    tables = load_tables(con)
+    if patient_id not in set(tables["patients"]["patient_id"]):
+        return []  # неизвестный пациент: ничего не трогаем (app не ловит исключения — без ошибки 500)
+    new, _ = compute(tables, patient_ids=[patient_id], llm_limit=use_llm, call=call, use_model=False)
     old = _patient_offers(con, patient_id)
     if old is not None:
         for i in new.index:
@@ -259,8 +262,14 @@ def main() -> None:
     args = parser.parse_args()
     if args.patient:
         import time
+        con = get_engine()
+        known = pd.read_sql("SELECT patient_id FROM patients", con)["patient_id"]
+        if args.patient not in set(known):
+            print(f"Пациент {args.patient} не найден. patient_id — код из 12 символов, "
+                  f"например {known.iloc[0]} (его видно в карточке пациента в app)")
+            return
         started = time.perf_counter()
-        result = regenerate(args.patient)
+        result = regenerate(args.patient, con)
         print(f"Пациент {args.patient}: офферов {len(result)}, {time.perf_counter() - started:.2f} с")
         for r in result:
             print(f"  {r['trigger']} | приоритет {r['priority']} | {r['generated_by']} | {r['reason']}")

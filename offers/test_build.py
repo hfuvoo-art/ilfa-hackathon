@@ -85,6 +85,13 @@ class BuildTests(unittest.TestCase):
         con.commit()
         self.assertNotEqual(regenerate("a", con)[0]["priority"], 12345.0)
 
+    def test_regenerate_unknown_patient_changes_nothing(self):
+        con = make_db()
+        build(con)
+        before = pd.read_sql("SELECT * FROM offers", con)
+        self.assertEqual(regenerate("нет-такого", con), [])  # без исключения: app его не ловит
+        pd.testing.assert_frame_equal(before, pd.read_sql("SELECT * FROM offers", con))  # таблица не тронута
+
     def test_regenerate_without_offers_table(self):
         con = make_db()
         result = regenerate("a", con)
