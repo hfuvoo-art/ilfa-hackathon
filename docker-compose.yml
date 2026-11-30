@@ -6,6 +6,7 @@ services:
   api:
     build: .
     command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000
+    restart: unless-stopped
     environment:
       DATABASE_URL: sqlite:////app/data/ilfa.db
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -17,6 +18,7 @@ services:
   ui:
     build: .
     command: streamlit run app/ui/Home.py --server.address 0.0.0.0 --server.port 8501
+    restart: unless-stopped
     environment:
       API_URL: http://api:8000
       APP_PASSWORD: ${APP_PASSWORD:-}
