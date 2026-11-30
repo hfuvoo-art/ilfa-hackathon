@@ -69,6 +69,13 @@ class TriggerRulesTests(unittest.TestCase):
         self.assertIn("hygiene_due", codes)
         self.assertIn("hygiene_only", codes)
 
+    def test_hygiene_only_waits_after_recent_visit(self):
+        # была на гигиене сегодня или неделю назад — не пишем сразу; через 30 дней — можно
+        hyg = "Профессиональная гигиена полости рта"
+        self.assertNotIn("hygiene_only", run([(ago(0), [hyg])]))
+        self.assertNotIn("hygiene_only", run([(ago(29), [hyg])]))
+        self.assertIn("hygiene_only", run([(ago(30), [hyg])]))
+
     def test_hygiene_plus_treatment_is_not_hygiene_only(self):
         codes = run([("2026-09-10", ["Профессиональная гигиена полости рта", "Лечение кариеса"])])
         self.assertNotIn("hygiene_only", codes)

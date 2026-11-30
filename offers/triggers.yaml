@@ -47,12 +47,13 @@ triggers:
 
   hygiene_only:
     reason: "Все платные визиты — только гигиена, последняя {date}"
-    condition: "все платные услуги — гигиена (плюс средства ухода из «Прочее»)"
+    condition: "все платные услуги — гигиена (плюс средства ухода из «Прочее»); с последнего визита прошло >= min_days_since_visit"
     offer: "Бережная диагностика: проверить зубы на скрытый кариес"
     tone: light
     channel: sms
     category: Терапия
     period_days: null
+    min_days_since_visit: 30   # не писать человеку, который только что вышел из клиники
     p_response: 0.15
 
   unfinished_implant:

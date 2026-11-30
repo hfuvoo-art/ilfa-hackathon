@@ -280,7 +280,8 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
         found.append(_make("hygiene_due", ctx, patient, last_hygiene))
 
     paid_categories = set(cat[items["sum"].to_numpy(dtype=float) > 0])
-    if "Гигиена" in paid_categories and paid_categories <= _HYGIENE_ONLY_ALLOWED:
+    recently_here = days_since_last is not None and days_since_last < t["hygiene_only"]["min_days_since_visit"]
+    if "Гигиена" in paid_categories and paid_categories <= _HYGIENE_ONLY_ALLOWED and not recently_here:
         found.append(_make("hygiene_only", ctx, patient, last_hygiene))
 
     # --- Возврат пациентов ---
