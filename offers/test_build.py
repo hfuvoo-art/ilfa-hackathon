@@ -60,5 +60,43 @@ class BuildTests(unittest.TestCase):
         self.assertEqual((after["patient_id"] == "a").sum(), len(before))
 
 
+    def test_regenerate_looks_only_at_one_patient_and_skips_model(self):
+        from unittest import mock
+
+        import offers.build as b
+        con = make_db()
+        build(con)
+        calls = []
+        real = b.find_triggers
+        with mock.patch.object(b, "find_triggers", side_effect=lambda p, *a: calls.append(p["patient_id"]) or real(p, *a)), \
+                mock.patch.object(b, "return_probabilities", side_effect=AssertionError("модель не должна обучаться")):
+            regenerate("a", con)
+        self.assertEqual(calls, ["a"])  # поводы искали только у одного пациента
+
+    def test_regenerate_keeps_priority_from_table_if_reason_same(self):
+        con = make_db()
+        build(con)
+        con.execute("UPDATE offers SET priority = 12345.0 WHERE patient_id = 'a'")
+        con.commit()
+        result = regenerate("a", con)
+        self.assertEqual(result[0]["priority"], 12345.0)  # приоритет из полной сборки (с моделью)
+        # повод изменился — приоритет пересчитан
+        con.execute("UPDATE offers SET reason = 'старый повод' WHERE patient_id = 'a'")
+        con.commit()
+        self.assertNotEqual(regenerate("a", con)[0]["priority"], 12345.0)
+
+    def test_regenerate_unknown_patient_changes_nothing(self):
+        con = make_db()
+        build(con)
+        before = pd.read_sql("SELECT * FROM offers", con)
+        self.assertEqual(regenerate("нет-такого", con), [])  # без исключения: app его не ловит
+        pd.testing.assert_frame_equal(before, pd.read_sql("SELECT * FROM offers", con))  # таблица не тронута
+
+    def test_regenerate_without_offers_table(self):
+        con = make_db()
+        result = regenerate("a", con)
+        self.assertEqual(len(pd.read_sql("SELECT * FROM offers", con)), len(result))
+
+
 if __name__ == "__main__":
     unittest.main()
