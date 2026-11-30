@@ -7,6 +7,14 @@ import streamlit as st
 
 st.set_page_config(page_title="Ильфа — пациенты", page_icon="🦷", layout="wide")
 st.logo(str(Path(__file__).parent / "logo.svg"), size="large")
+# Тема не умеет задать цвет текста на кнопках, плашках и подсказках: на золоте и шалфее белый/цветной текст
+# плохо читается (2–2.5:1), поэтому делаем его тёмным (5.8:1 на золоте).
+st.html("""<style>
+[data-testid="stBaseButton-primary"]{color:#2B3329}
+[data-testid="stBaseButton-primary"]:hover{background:#B8995B;border-color:#B8995B;color:#2B3329}
+.stMarkdownBadge{color:#2B3329 !important}
+[data-testid="stAlert"] *{color:#2B3329}
+</style>""")
 
 # Вход по паролю из APP_PASSWORD. Если переменная пустая (локальная разработка) — без пароля.
 PASSWORD = os.getenv("APP_PASSWORD", "")
