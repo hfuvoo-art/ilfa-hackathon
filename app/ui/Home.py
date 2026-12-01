@@ -10,16 +10,25 @@ st.set_page_config(page_title="Ильфа — пациенты", page_icon="🦷
 st.logo(str(Path(__file__).parent / "logo.svg"), size="large")
 # Liquid Glass: стекло, тени, анимации и тёмный текст на кнопках задаёт style.css (тема Streamlit этого не умеет)
 st.html(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>")
+# Моушн, которому нужен JavaScript: прелоадер, появление при прокрутке, счётчики, курсор, магнитные кнопки (motion.js)
+st.html(f"<script>{(Path(__file__).parent / 'motion.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
 
 # Вход по паролю из APP_PASSWORD. Если переменная пустая (локальная разработка) — без пароля.
 PASSWORD = os.getenv("APP_PASSWORD", "")
 
 
 # Экран входа: парящий стеклянный зуб (tooth.svg) и подпись. Стили и анимация — в style.css, класс .ilfa-hero
+def words(text: str, start: int = 0) -> str:
+    """Слова в масках для анимации появления заголовка по словам (стили .ilfa-w в style.css)."""
+    return " ".join(f'<span class="ilfa-w"><span style="--i:{start + i}">{w}</span></span>' for i, w in enumerate(text.split()))
+
+
+WORDS_TAGLINE = words("Маркетинг, который помнит каждого пациента")
+WORDS_TITLE = words("Ильфа", start=5)
 TOOTH = base64.b64encode((Path(__file__).parent / "tooth.svg").read_bytes()).decode()
 LOGIN_HERO = f"""<div class="ilfa-hero">
 <img src="data:image/svg+xml;base64,{TOOTH}" alt="">
-<div><b>Маркетинг, который помнит каждого пациента</b><h1>Ильфа</h1>
+<div><b>{WORDS_TAGLINE}</b><h1>{WORDS_TITLE}</h1>
 <p>Кому позвонить сегодня, что предложить и как сказать — по истории визитов клиники.</p></div>
 </div>"""
 

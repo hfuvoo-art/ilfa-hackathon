@@ -11,6 +11,14 @@
   --shadow-up: 0 1px 1px rgba(23, 33, 45, 0.04), 0 22px 44px -16px rgba(23, 33, 45, 0.22);
   --blur: blur(22px) saturate(170%);
   --ease: cubic-bezier(.2, .7, .2, 1);
+  /* Моушн: все числа анимаций здесь (числа для скриптов — в начале motion.js) */
+  --m-ease: cubic-bezier(0.22, 1, 0.36, 1); /* главная кривая: быстро стартует, мягко тормозит */
+  --m-fast: .3s;    /* мелкие: кнопки, поля, курсор */
+  --m-mid: .7s;     /* средние: появление карточек и заголовков */
+  --m-big: 1.1s;    /* крупные: заголовок экрана входа */
+  --m-word: .08s;   /* задержка между словами заголовка */
+  --m-rise: 40px;   /* на сколько выезжают снизу заголовки и карточки */
+  --m-lift: -8px;   /* подъём карточки при наведении */
 }
 
 /* Фон: светлый градиент и едва заметные световые пятна. Без анимации и без background-attachment: fixed:
@@ -54,11 +62,12 @@ h2, h3 { letter-spacing: -0.02em; }
   border: 1px solid var(--glass-edge) !important;
   border-radius: 24px !important;
   box-shadow: var(--shadow);
-  transition: transform .35s var(--ease), box-shadow .35s var(--ease);
+  transition: box-shadow .35s var(--ease); /* сдвиг и подъём на пружине делает motion.js, CSS-переход мешал бы ему */
 }
 [data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"] { padding: 22px 24px !important; }
+/* Карточка при наведении поднимается на 8 px, тень становится больше и мягче */
 [data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]:hover,
-[data-testid="stMetric"]:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }
+[data-testid="stMetric"]:hover { transform: translateY(var(--m-lift)); box-shadow: 0 2px 4px rgba(23, 33, 45, 0.03), 0 30px 60px -22px rgba(23, 33, 45, 0.24); }
 [data-testid="stMetric"] { padding: 18px 20px !important; }
 [data-testid="stMetricValue"] { letter-spacing: -0.03em; }
 
@@ -107,7 +116,7 @@ h2, h3 { letter-spacing: -0.02em; }
 }
 [data-testid^="stBaseButton-primary"]:hover, [data-testid^="stBaseButton-secondary"]:hover { transform: translateY(-1px); }
 [data-testid^="stBaseButton-primary"]:hover { box-shadow: 0 12px 28px -10px rgba(80, 120, 165, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.8); }
-[data-testid^="stBaseButton-primary"]:active, [data-testid^="stBaseButton-secondary"]:active { transform: translateY(0) scale(.98); }
+[data-testid^="stBaseButton-primary"]:active, [data-testid^="stBaseButton-secondary"]:active { transform: translateY(0) scale(.97); }
 
 /* Плашки сегментов и поводов, подсказки и уведомления — тёмный текст на светлом стекле */
 .stMarkdownBadge {
@@ -128,12 +137,62 @@ h2, h3 { letter-spacing: -0.02em; }
   padding: 12px;
 }
 
-/* Плавное появление блоков страницы */
-[data-testid="stMainBlockContainer"] [data-testid="stElementContainer"],
-[data-testid="stMainBlockContainer"] [data-testid="stLayoutWrapper"] {
-  animation: rise .6s var(--ease) both;
+/* Появление блоков. Без скрипта motion.js — простое проявление всех блоков.
+   Со скриптом: карточки, метрики и графики выезжают волной на пружине (motion.js), до этого они скрыты */
+html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElementContainer"] {
+  animation: rise var(--m-mid) var(--m-ease) both;
 }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+.ilfa-reveal { opacity: 0; transform: translateY(var(--m-rise)); }
+
+/* Заголовки страниц выезжают снизу на 40 px и проявляются */
+[data-testid="stMainBlockContainer"] h1 { animation: head-in var(--m-mid) var(--m-ease) both; }
+@keyframes head-in { from { opacity: 0; transform: translateY(var(--m-rise)); } }
+
+/* Кнопки: заливка расходится кругом из точки, где мышь вошла в кнопку (координаты ставит motion.js),
+   магнит и упругое нажатие делает скрипт на пружинах, поэтому CSS-переход здесь только у тени */
+.ilfa-btn { position: relative; overflow: hidden; isolation: isolate; transition: box-shadow .2s var(--ease), background .2s !important; }
+.ilfa-btn::before {
+  content: ""; position: absolute; z-index: -1; left: var(--fx, 50%); top: var(--fy, 50%);
+  width: 260%; aspect-ratio: 1; border-radius: 50%; translate: -50% -50%;
+  background: rgba(255, 255, 255, 0.55); transform: scale(0);
+  transition: transform .5s var(--m-ease);
+}
+[data-testid^="stBaseButton-primary"].ilfa-btn::before { background: #DCEAF5; }
+.ilfa-btn:hover::before { transform: scale(1); }
+
+/* Поле ввода: при фокусе линия снизу вырастает от центра */
+[data-testid="stTextInputRootElement"] { position: relative; }
+[data-testid="stTextInputRootElement"]::after {
+  content: ""; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 2px; border-radius: 2px;
+  background: #17212D; transform: scaleX(0); transition: transform var(--m-fast) var(--m-ease);
+}
+[data-testid="stTextInputRootElement"]:focus-within::after { transform: scaleX(1); }
+
+/* Ошибка (например, неверный пароль): короткая тряска по горизонтали */
+[data-testid="stAlert"]:has([data-testid="stAlertContentError"]) { animation: shake .4s var(--m-ease); }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+/* Прелоадер: контур зуба рисуется линией, потом экран уезжает вверх (анимацию запускает motion.js) */
+.ilfa-preloader { position: fixed; inset: 0; z-index: 10000; display: grid; place-items: center; background: #F7F8FA; }
+.ilfa-preloader path { fill: none; stroke: #17212D; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
+
+/* Переход между страницами: плашка акцентного цвета проезжает снизу вверх */
+/* Полоска прогресса прокрутки сверху экрана (ширину задаёт motion.js) */
+.ilfa-progress { position: fixed; left: 0; top: 0; right: 0; height: 3px; z-index: 10002; background: linear-gradient(90deg, #A8C7E8, #17212D); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
+.ilfa-cover { position: fixed; inset: 0; z-index: 9999; background: #A8C7E8; transform: translateY(100%); pointer-events: none; }
+
+/* Свой курсор (только компьютер): точка и круг с отставанием. Над ссылками круг больше, над текстом — линия */
+.ilfa-cursor-on, .ilfa-cursor-on * { cursor: none !important; }
+.ilfa-cursor-dot, .ilfa-cursor-ring { position: fixed; left: 0; top: 0; z-index: 10001; pointer-events: none; border-radius: 999px; opacity: 0; }
+.ilfa-cursor-live .ilfa-cursor-dot, .ilfa-cursor-live .ilfa-cursor-ring { opacity: 1; } /* показываем после первого движения мыши */
+.ilfa-cursor-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #17212D; }
+.ilfa-cursor-ring {
+  width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 1.5px solid rgba(23, 33, 45, 0.45);
+  transition: scale var(--m-fast) var(--m-ease), border-radius var(--m-fast) var(--m-ease), width var(--m-fast) var(--m-ease);
+}
+.ilfa-cursor-ring[data-mode="link"] { scale: 1.7; background: rgba(168, 199, 232, 0.25); border-color: transparent; }
+.ilfa-cursor-ring[data-mode="text"] { scale: .06 .8; border-radius: 2px; background: #17212D; }
 
 /* Экран входа: стеклянная карточка и парящий зуб */
 .ilfa-hero { display: flex; align-items: center; gap: 28px; margin: 8px 0 4px; }
@@ -141,7 +200,14 @@ h2, h3 { letter-spacing: -0.02em; }
 .ilfa-hero b { display: block; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin-bottom: 6px; }
 .ilfa-hero p { margin: 0; font-size: 1.05rem; max-width: 34ch; line-height: 1.5; }
 @keyframes float { 50% { transform: translateY(-10px) rotate(-3deg); } }
+/* Каждое слово выезжает снизу из-под маски, по очереди; подзаголовок проявляется через 0,3 с после заголовка */
+.ilfa-w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .08em; }
+.ilfa-w > span { display: inline-block; animation: word-up var(--m-big) var(--m-ease) both; animation-delay: calc(var(--i) * var(--m-word)); }
+@keyframes word-up { from { transform: translateY(110%); } }
+.ilfa-hero p { animation: fade-in var(--m-mid) var(--m-ease) both; animation-delay: calc(var(--m-word) * 7 + .3s); }
+@keyframes fade-in { from { opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
+  .ilfa-reveal { opacity: 1; transform: none; }
 }

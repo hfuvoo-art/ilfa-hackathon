@@ -35,3 +35,7 @@ chartCategoricalColors = ["#A8C7E8", "#17212D", "#B7C7D6", "#DCEAF5", "#E8EDF2"]
 backgroundColor = "#FFFFFF"          # поверх него style.css рисует стекло
 secondaryBackgroundColor = "#E8EDF2"
 textColor = "#17212D"
+
+[server]
+# Отдаём файлы из app/ui/static/ по адресу /app/static/ (там библиотека анимаций Motion для motion.js)
+enableStaticServing = true
