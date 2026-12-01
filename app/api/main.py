@@ -9,6 +9,7 @@ import importlib
 import io
 import json
 import math
+import os
 from contextlib import redirect_stdout
 from datetime import date, datetime
 from pathlib import Path
@@ -254,6 +255,7 @@ def meta():
         "triggers": sorted(o["trigger"].dropna().unique()) if len(o) else [],
         "doctors": [doctor_ids().get(d, d) for d in sorted(p["main_doctor"].dropna().unique())] if "main_doctor" in p else [],
         "queue": queue_counts(o, p),
+        "llm": bool(os.getenv("LLM_API_KEY")),  # подключена ли нейросеть: от этого зависит кнопка в карточке
     }
 
 
