@@ -142,6 +142,16 @@
         b.style.setProperty('--fx', `${e.clientX - r.left}px`);
         b.style.setProperty('--fy', `${e.clientY - r.top}px`);
       });
+      // волна от точки нажатия: создаётся только при клике, поэтому ничего не стоит в остальное время
+      b.addEventListener('pointerdown', (e) => {
+        const r = b.getBoundingClientRect();
+        const w = doc.createElement('span');
+        w.className = 'ilfa-wave';
+        w.style.left = `${e.clientX - r.left}px`;
+        w.style.top = `${e.clientY - r.top}px`;
+        b.appendChild(w);
+        animate(w, { scale: [0, 1], opacity: [0.5, 0] }, { duration: 0.6, ease: M.ease }).then(() => w.remove());
+      });
       press(b, () => {
         animate(b, { scale: M.pressScale }, { duration: 0.12, ease: M.ease });
         return () => animate(b, { scale: 1 }, M.bouncy);
@@ -189,6 +199,22 @@
       });
     };
 
+    // ---- Уведомление «Сохранено»: въезжает на пружине и выпускает несколько искр ----
+    const setupToast = (t) => {
+      animate(t, { x: [60, 0], scale: [0.9, 1], opacity: [0, 1] }, M.bouncy);
+      const r = t.getBoundingClientRect();
+      for (let i = 0; i < 8; i++) {
+        const s = doc.createElement('span');
+        s.className = 'ilfa-burst ilfa-burst-fixed';
+        s.style.left = `${r.left + 24}px`;
+        s.style.top = `${r.top + r.height / 2}px`;
+        doc.body.appendChild(s);
+        const a = (i / 8) * Math.PI * 2;
+        animate(s, { x: [0, Math.cos(a) * 46], y: [0, Math.sin(a) * 46], scale: [0, 1, 0], opacity: [1, 1, 0] },
+          { duration: 0.7, ease: M.ease, delay: 0.15 }).then(() => s.remove());
+      }
+    };
+
     // ---- Подхватываем новые элементы после каждого перезапуска Streamlit ----
     const once = (el, key) => (el[key] ? false : (el[key] = true));
     const scan = () => {
@@ -197,6 +223,7 @@
       doc.querySelectorAll('[data-testid="stMetricValue"]').forEach((el) => once(el, '__ilfaCount') && inView(el, () => countUp(el), { amount: 0.5 }));
       doc.querySelectorAll(BTN).forEach((b) => once(b, '__ilfa') && setupButton(b));
       doc.querySelectorAll('.ilfa-tooth').forEach((t) => once(t, '__ilfa') && setupTooth(t));
+      doc.querySelectorAll('[data-testid="stToast"]').forEach((t) => once(t, '__ilfa') && setupToast(t));
     };
     let scheduled = false;
     new MutationObserver(() => {
