@@ -2,6 +2,7 @@
 import base64
 import hmac
 import os
+import time
 from pathlib import Path
 
 import streamlit as st
@@ -15,6 +16,27 @@ st.html(f"<script>{(Path(__file__).parent / 'motion.js').read_text(encoding='utf
 
 # Вход по паролю из APP_PASSWORD. Если переменная пустая (локальная разработка) — без пароля.
 PASSWORD = os.getenv("APP_PASSWORD", "")
+# Вход держится 12 часов в cookie, чтобы F5 и прямые ссылки не спрашивали пароль снова
+COOKIE = "ilfa_auth"
+COOKIE_TTL = 12 * 3600
+
+
+def make_token() -> str:
+    """Токен «срок.подпись»: подпись HMAC-SHA256 ключом APP_PASSWORD. Сам пароль в cookie не попадает."""
+    exp = str(int(time.time()) + COOKIE_TTL)
+    return f"{exp}.{hmac.new(PASSWORD.encode(), exp.encode(), 'sha256').hexdigest()}"
+
+
+def token_ok(token: str | None) -> bool:
+    exp, _, sig = (token or "").partition(".")
+    good = hmac.new(PASSWORD.encode(), exp.encode(), "sha256").hexdigest()
+    return exp.isdecimal() and int(exp) > time.time() and hmac.compare_digest(sig.encode(), good.encode())
+
+
+def write_cookie(value: str, max_age: int):
+    # Скрипт исполняется в самой странице, поэтому document.cookie — cookie сайта. Secure — только на https
+    st.html(f"""<script>document.cookie = "{COOKIE}={value}; max-age={max_age}; path=/; SameSite=Lax"
+        + (location.protocol === "https:" ? "; Secure" : "");</script>""", unsafe_allow_javascript=True)
 
 
 # Экран входа: большой анимированный зуб (tooth.svg, анимации внутри файла) и подпись. Стили — в style.css, класс .ilfa-hero.
@@ -44,15 +66,37 @@ def login():
         sent = st.form_submit_button("Войти", type="primary")
     if sent and hmac.compare_digest(entered, PASSWORD):
         st.session_state["authed"] = True
+        st.session_state.pop("logged_out", None)
+        # Cookie пишем на следующем рендере: скрипт до st.rerun() не успел бы выполниться
+        st.session_state["new_token"] = make_token()
         st.rerun()
     if sent:
         box.error("Неверный пароль")
 
 
+if PASSWORD and not st.session_state.get("logged_out") and token_ok(st.context.cookies.get(COOKIE)):
+    st.session_state["authed"] = True
+if PASSWORD and st.session_state.get("logged_out"):
+    # st.context.cookies в этой сессии ещё помнит старую cookie, поэтому после выхода её не читаем, а стираем в браузере
+    write_cookie("", 0)
+if PASSWORD and st.session_state.get("authed"):
+    if "new_token" in st.session_state:
+        write_cookie(st.session_state.pop("new_token"), COOKIE_TTL)
+    if st.sidebar.button("Выйти", icon=":material/logout:"):
+        st.session_state.clear()
+        st.session_state["logged_out"] = True
+        st.rerun()
+
 if PASSWORD and not st.session_state.get("authed"):
     # st.navigation вызываем всегда: иначе Streamlit сам откроет страницы из pages/ по прямой ссылке
-    pages = [st.Page(login, title="Вход", icon=":material/lock:")]
+    # Те же адреса, что у страниц приложения, ведут на вход: прямая ссылка без входа показывает экран входа
+    # (а не «Page not found»), а после входа открывается та страница, на которую вела ссылка
+    pages = [st.Page(login, title="Вход", icon=":material/lock:", default=True)] + [
+        st.Page(login, title="Вход", url_path=p) for p in ("calls", "patient", "segments", "analytics", "upload")
+    ]
+    position = "hidden"
 else:
+    position = "sidebar"
     pages = {
         "Работа с пациентами": [
             st.Page("pages/calls.py", title="Кому позвонить сегодня", icon=":material/call:", default=True),
@@ -66,4 +110,4 @@ else:
             st.Page("pages/upload.py", title="Загрузка визитов", icon=":material/upload_file:"),
         ],
     }
-st.navigation(pages).run()
+st.navigation(pages, position=position).run()
