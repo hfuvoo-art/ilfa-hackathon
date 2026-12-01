@@ -1,35 +1,37 @@
 # Тема интерфейса app/ (Streamlit читает этот файл из папки, откуда запущен: корень проекта).
-# Палитра «шалфей и золото»: кремовый фон, шалфейные блоки, золото только для главных кнопок.
-# Текст тёмный #2B3329 (контраст 11.9:1 на кремовом). Одна светлая тема: тёмной в этой палитре нет.
+# Стиль Liquid Glass: светлый холодный фон, стеклянные поверхности (их рисует app/ui/style.css),
+# акцент #A8C7E8 с тёмным текстом #17212D (контраст 9:1). Одна светлая тема.
 
 [client]
 # Прячем кнопку Deploy и меню разработчика: на демо они не нужны
 toolbarMode = "viewer"
 
 [theme]
-font = "Golos Text:https://fonts.googleapis.com/css2?family=Golos+Text:wght@400..700&display=swap, sans-serif"
-headingFontSizes = ["2rem", "1.4rem", "1.15rem"]
-headingFontWeights = [650, 600, 600]
-metricValueFontSize = "1.9rem"
-metricValueFontWeight = 600
-baseRadius = "10px"
-buttonRadius = "8px"
-showSidebarBorder = true
 base = "light"
-primaryColor = "#C8A96B"            # золото: главные кнопки, активные элементы
-backgroundColor = "#F7F4ED"         # кремовый фон страниц
-secondaryBackgroundColor = "#C7D3C0" # светлый шалфей: поля, блоки кода, плашки
-textColor = "#2B3329"
-borderColor = "#C7D3C0"
-linkColor = "#2B3329"
-greenColor = "#8FA28A"
-redColor = "#C8A96B"                # красного в палитре нет: важные пометки золотые
-blueColor = "#8FA28A"               # синие подсказки (st.info) тоже шалфейные
-orangeColor = "#C8A96B"
-yellowColor = "#C8A96B"
-chartCategoricalColors = ["#8FA28A", "#C8A96B", "#5C665A", "#C7D3C0", "#2B3329"]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap, -apple-system, sans-serif"
+headingFont = "Inter Tight:https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500..700&display=swap, -apple-system, sans-serif"
+codeFont = "Inter, -apple-system, sans-serif"   # текст для пациента читается как сообщение, а не как код
+headingFontSizes = ["2.7rem", "1.45rem", "1.15rem"]
+headingFontWeights = [650, 600, 600]
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 650
+baseRadius = "14px"
+buttonRadius = "999px"
+showSidebarBorder = false
+primaryColor = "#A8C7E8"             # основной акцент
+backgroundColor = "#F7F8FA"          # основной фон
+secondaryBackgroundColor = "#E8EDF2" # холодный серебристый
+textColor = "#17212D"
+borderColor = "#DCEAF5"
+linkColor = "#17212D"
+greenColor = "#A8C7E8"
+redColor = "#B7C7D6"
+blueColor = "#A8C7E8"
+orangeColor = "#B7C7D6"
+yellowColor = "#DCEAF5"
+chartCategoricalColors = ["#A8C7E8", "#17212D", "#B7C7D6", "#DCEAF5", "#E8EDF2"]
 
 [theme.sidebar]
-backgroundColor = "#8FA28A"         # шалфейная боковая панель, текст на ней тёмный (4.8:1)
-secondaryBackgroundColor = "#C7D3C0"
-textColor = "#2B3329"
+backgroundColor = "#FFFFFF"          # поверх него style.css рисует стекло
+secondaryBackgroundColor = "#E8EDF2"
+textColor = "#17212D"

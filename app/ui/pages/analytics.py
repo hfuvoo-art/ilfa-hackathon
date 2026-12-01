@@ -9,7 +9,7 @@ st.caption("Выводы аналитика по всей базе. Обновл
 source_badge()
 
 # Цвета графиков аналитика → цвета темы сайта (.streamlit/config.toml). Сами графики не меняем.
-THEME_COLORS = {"#175b8a": "#2E8A80", "#087e79": "#7C9AA2", "#b96d28": "#C25A70"}
+THEME_COLORS = {"#175b8a": "#A8C7E8", "#087e79": "#17212D", "#b96d28": "#B7C7D6"}
 
 
 def themed(fig: dict) -> dict:
@@ -17,9 +17,11 @@ def themed(fig: dict) -> dict:
     for old, new in THEME_COLORS.items():
         text = text.replace(old, new)
     fig = json.loads(text)
+    # прозрачный фон: график лежит на стеклянной подложке из style.css
+    fig["layout"]["paper_bgcolor"] = fig["layout"]["plot_bgcolor"] = "rgba(0,0,0,0)"
     for trace in fig["data"]:
         if trace.get("type") == "heatmap":
-            trace["colorscale"] = "Teal"
+            trace["colorscale"] = "Blues"
     return fig
 
 

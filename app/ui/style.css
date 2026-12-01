@@ -1,0 +1,164 @@
+/* Liquid Glass для сайта «Ильфа». Цвета и шрифты — в .streamlit/config.toml, здесь то, что тема не умеет:
+   стекло (полупрозрачность + размытие), световые пятна на фоне, тени, скругления и лёгкие анимации.
+   Палитра: фон #F7F8FA, белый, серебристый #E8EDF2, акцент #A8C7E8, второй акцент #DCEAF5,
+   дополнительный #B7C7D6, текст #17212D. */
+:root {
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-strong: rgba(255, 255, 255, 0.78);
+  --glass-edge: rgba(255, 255, 255, 0.9);
+  --glass-line: rgba(183, 199, 214, 0.55);
+  --shadow: 0 1px 1px rgba(23, 33, 45, 0.04), 0 12px 32px -12px rgba(23, 33, 45, 0.14);
+  --shadow-up: 0 1px 1px rgba(23, 33, 45, 0.04), 0 22px 44px -16px rgba(23, 33, 45, 0.22);
+  --blur: blur(22px) saturate(170%);
+  --ease: cubic-bezier(.2, .7, .2, 1);
+}
+
+/* Фон: светлый градиент и едва заметные световые пятна, которые медленно дрейфуют */
+.stApp {
+  background:
+    radial-gradient(1100px 650px at 88% -8%, rgba(168, 199, 232, 0.75), transparent 62%),
+    radial-gradient(900px 620px at -12% 28%, rgba(220, 234, 245, 0.95), transparent 60%),
+    radial-gradient(900px 640px at 55% 112%, rgba(168, 199, 232, 0.5), transparent 62%),
+    #F7F8FA;
+  background-attachment: fixed;
+}
+.stApp::before {
+  content: "";
+  position: fixed;
+  inset: -20%;
+  pointer-events: none;
+  z-index: 0;
+  background:
+    radial-gradient(420px 320px at 30% 40%, rgba(168, 199, 232, 0.4), transparent 70%),
+    radial-gradient(360px 300px at 72% 62%, rgba(255, 255, 255, 0.7), transparent 70%);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+@keyframes drift { to { transform: translate3d(6%, -4%, 0) scale(1.08); } }
+[data-testid="stHeader"] { background: transparent; }
+[data-testid="stMain"] { position: relative; z-index: 1; }
+
+/* Боковая панель — плавающее стекло */
+[data-testid="stSidebar"] {
+  background: var(--glass) !important;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border-right: 1px solid var(--glass-edge) !important;
+  box-shadow: 1px 0 0 var(--glass-line), 12px 0 40px -24px rgba(23, 33, 45, 0.18);
+}
+[data-testid="stSidebarNavLink"] { border-radius: 14px; transition: background .25s var(--ease), box-shadow .25s var(--ease); }
+[data-testid="stSidebarNavLink"]:hover { background: rgba(255, 255, 255, 0.6); }
+[data-testid="stSidebarNavLink"][aria-current="page"] {
+  background: var(--glass-strong);
+  box-shadow: inset 0 0 0 1px var(--glass-edge), 0 6px 18px -8px rgba(23, 33, 45, 0.25);
+}
+[data-testid="stNavSectionHeader"] { letter-spacing: .06em; text-transform: uppercase; font-size: .72rem; opacity: .7; }
+
+/* Заголовки: крупно, плотно, как в продуктах Apple */
+h1 { font-size: 2.7rem !important; letter-spacing: -0.035em; line-height: 1.08 !important; }
+h2, h3 { letter-spacing: -0.02em; }
+
+/* Карточки (st.container с рамкой), метрики, раскрывашки — стеклянные поверхности */
+[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"],
+[data-testid="stMetric"],
+[data-testid="stExpander"] details {
+  background: var(--glass) !important;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: 24px !important;
+  box-shadow: var(--shadow);
+  transition: transform .35s var(--ease), box-shadow .35s var(--ease);
+}
+[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"] { padding: 22px 24px !important; }
+[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]:hover,
+[data-testid="stMetric"]:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }
+[data-testid="stMetric"] { padding: 18px 20px !important; }
+[data-testid="stMetricValue"] { letter-spacing: -0.03em; }
+
+/* Текст для пациента: не «код», а сообщение в стеклянном пузыре */
+[data-testid="stCode"] pre {
+  background: rgba(255, 255, 255, 0.72) !important;
+  border: 1px solid var(--glass-line);
+  border-radius: 18px !important;
+  font-size: 0.95rem !important;
+  line-height: 1.6 !important;
+}
+
+/* Поля ввода и списки — светлое стекло с тонкой рамкой */
+[data-baseweb="select"] > div,
+[data-testid="stTextInputRootElement"],
+[data-testid="stNumberInputContainer"],
+[data-testid="stFileUploaderDropzone"] {
+  background: rgba(255, 255, 255, 0.7) !important;
+  border: 1px solid var(--glass-line) !important;
+  border-radius: 14px !important;
+  transition: border-color .2s, box-shadow .2s;
+}
+[data-baseweb="select"] > div:focus-within,
+[data-testid="stTextInputRootElement"]:focus-within {
+  border-color: #A8C7E8 !important;
+  box-shadow: 0 0 0 4px rgba(168, 199, 232, 0.35);
+}
+
+/* Кнопки — «таблетки». Главная: акцент с бликом сверху, тёмный текст (контраст 9:1) */
+[data-testid^="stBaseButton-primary"], [data-testid^="stBaseButton-secondary"] {
+  border-radius: 999px !important;
+  padding-inline: 1.25rem !important;
+  min-height: 2.75rem;
+  transition: transform .2s var(--ease), box-shadow .2s var(--ease), background .2s;
+}
+[data-testid^="stBaseButton-primary"] {
+  color: #17212D !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 55%), #A8C7E8 !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  box-shadow: 0 8px 22px -8px rgba(80, 120, 165, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+[data-testid^="stBaseButton-secondary"] {
+  color: #17212D !important;
+  background: var(--glass-strong) !important;
+  border: 1px solid var(--glass-line) !important;
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+}
+[data-testid^="stBaseButton-primary"]:hover, [data-testid^="stBaseButton-secondary"]:hover { transform: translateY(-1px); }
+[data-testid^="stBaseButton-primary"]:hover { box-shadow: 0 12px 28px -10px rgba(80, 120, 165, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.8); }
+[data-testid^="stBaseButton-primary"]:active, [data-testid^="stBaseButton-secondary"]:active { transform: translateY(0) scale(.98); }
+
+/* Плашки сегментов и поводов, подсказки и уведомления — тёмный текст на светлом стекле */
+.stMarkdownBadge {
+  color: #17212D !important;
+  border-radius: 999px !important;
+  padding: 2px 10px !important;
+  border: 1px solid var(--glass-edge);
+}
+[data-testid="stAlert"] > div { border-radius: 18px; backdrop-filter: var(--blur); -webkit-backdrop-filter: var(--blur); }
+[data-testid="stAlert"] * { color: #17212D; }
+[data-testid="stToast"] { background: var(--glass-strong) !important; backdrop-filter: var(--blur); border: 1px solid var(--glass-edge); border-radius: 18px; }
+[data-testid="stDataFrame"] { border-radius: 18px; overflow: hidden; }
+[data-testid="stPlotlyChart"] {
+  background: var(--glass);
+  backdrop-filter: var(--blur);
+  -webkit-backdrop-filter: var(--blur);
+  border: 1px solid var(--glass-edge);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+  padding: 12px;
+}
+
+/* Плавное появление блоков страницы */
+[data-testid="stMainBlockContainer"] [data-testid="stElementContainer"],
+[data-testid="stMainBlockContainer"] [data-testid="stLayoutWrapper"] {
+  animation: rise .6s var(--ease) both;
+}
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+
+/* Экран входа: стеклянная карточка и парящий зуб */
+.ilfa-hero { display: flex; align-items: center; gap: 28px; margin: 8px 0 4px; }
+.ilfa-hero img { flex: none; width: 160px; height: 160px; filter: drop-shadow(0 18px 28px rgba(80, 120, 165, 0.35)); animation: float 6s ease-in-out infinite; }
+.ilfa-hero b { display: block; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin-bottom: 6px; }
+.ilfa-hero p { margin: 0; font-size: 1.05rem; max-width: 34ch; line-height: 1.5; }
+@keyframes float { 50% { transform: translateY(-10px) rotate(-3deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, .stApp::before { animation: none !important; transition: none !important; }
+}
