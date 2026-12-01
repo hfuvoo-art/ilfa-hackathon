@@ -68,13 +68,20 @@ def snapshot(visits: pd.DataFrame, items: pd.DataFrame, cut: date, with_label: b
     return df[["patient_id"] + FEATURES + (["label"] if with_label else [])]
 
 
-def make_models():
-    from sklearn.ensemble import GradientBoostingClassifier
+def make_logreg():
+    """Модель для работы: логистическая регрессия (объяснимая)."""
     from sklearn.linear_model import LogisticRegression
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
+    return make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, C=0.5))
+
+
+def make_models():
+    """Обе модели — только для отчёта (python -m offers.model). Бустинг грузится долго (~1,5 с),
+    поэтому сборка очереди его не импортирует."""
+    from sklearn.ensemble import GradientBoostingClassifier
     return {
-        "Логистическая регрессия": make_pipeline(StandardScaler(), LogisticRegression(max_iter=1000, C=0.5)),
+        "Логистическая регрессия": make_logreg(),
         "Градиентный бустинг": GradientBoostingClassifier(n_estimators=150, max_depth=3, learning_rate=0.05,
                                                           subsample=0.8, random_state=29),
     }
@@ -114,7 +121,7 @@ def fit_and_score(visits: pd.DataFrame, items: pd.DataFrame, as_of: date, train_
     train = snapshot(visits, items, train_cut)
     if len(train) < 50 or train["label"].nunique() < 2:
         return pd.Series(dtype=float, name="p_return")
-    model = make_models()["Логистическая регрессия"]
+    model = make_logreg()
     model.fit(train[FEATURES], train["label"])
     now = snapshot(visits, items, as_of + timedelta(days=1), with_label=False)
     return pd.Series(model.predict_proba(now[FEATURES])[:, 1], index=now["patient_id"], name="p_return")

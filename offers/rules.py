@@ -64,6 +64,9 @@ class Context:
     overall_avg_check: float
     ltv_threshold: float
     config: dict
+    # Средний чек каждого пациента по категориям, посчитанный одним проходом для всех:
+    # раньше считался в find_triggers для каждого пациента отдельно и замедлял сборку в 4 раза.
+    own_checks: dict[str, dict[str, float]] | None = None
 
 
 def load_config(path: Path = CONFIG_PATH) -> dict:
@@ -120,7 +123,13 @@ def build_context(patients: pd.DataFrame, items: pd.DataFrame, as_of: date | Non
     overall = float(paid[paid > 0].mean())
     q = config["settings"]["ltv_quantile"]
     ltv_threshold = float(patients["revenue"].fillna(0).quantile(q))
-    return Context(as_of, avg_check, overall, ltv_threshold, config)
+    own_checks = {}
+    if "patient_id" in items:
+        per_patient = items.groupby(["patient_id", "visit_id", "category"], as_index=False)["sum"].sum()
+        per_patient = per_patient[per_patient["sum"] > 0]
+        for (pid, category), value in per_patient.groupby(["patient_id", "category"])["sum"].mean().items():
+            own_checks.setdefault(pid, {})[category] = float(value)
+    return Context(as_of, avg_check, overall, ltv_threshold, config, own_checks)
 
 
 def _last(dates: np.ndarray, mask: np.ndarray) -> date | None:
@@ -259,7 +268,9 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     ev = items["event"].to_numpy(dtype=object)
     cat = items["category"].to_numpy(dtype=object)
     dates = items["visit_date"].to_numpy(dtype=object)
-    make = partial(_make, own_check=_own_checks(items))  # ожидаемая выручка по чекам этого пациента
+    # Ожидаемая выручка по чекам этого пациента (готовые из контекста; без них — посчитать на месте).
+    own = ctx.own_checks.get(patient.get("patient_id"), {}) if ctx.own_checks is not None else _own_checks(items)
+    make = partial(_make, own_check=own)
     days_since_last = _days(ctx, pd.to_datetime(patient["last_visit"]).date()) if patient.get("last_visit") else None
 
     # --- Имплантация ---
