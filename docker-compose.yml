@@ -24,9 +24,25 @@ services:
       APP_PASSWORD: ${APP_PASSWORD:-}
     ports:
       - "8501:8501"
-      - "80:8501"  # обычный порт: нестандартный 8501 режут часть VPN и мобильных сетей
     depends_on:
       - api
+
+  # Публичный стенд: HTTPS перед интерфейсом (см. Caddyfile). Локально не нужен, запуск на сервере:
+  # SITE_ADDRESS=<ip>.sslip.io в .env, затем docker compose --profile stand up -d
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data  # сертификаты переживают перезапуск
+    depends_on:
+      - ui
+    profiles: ["stand"]
 
   # Построить базу из data/raw/anonymized: docker compose run --rm etl
   etl:
@@ -37,3 +53,6 @@ services:
     volumes:
       - ./data:/app/data
     profiles: ["tools"]
+
+volumes:
+  caddy_data:
