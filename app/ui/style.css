@@ -240,3 +240,23 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 
 /* Меню ⋮ Streamlit (настройки, «Deploy», «Record») пользователю клиники не нужно */
 [data-testid="stMainMenu"], [data-testid="stAppDeployButton"] { display: none; }
+
+/* Значок выполнения Streamlit («Running…», «Stop») в углу менеджеру не нужен */
+[data-testid="stStatusWidget"] { display: none; }
+/* Панель инструментов над графиками (лупа, полный экран, скачать) налезает на заголовки и менеджеру не нужна */
+[data-testid="stElementContainer"]:has([data-testid="stPlotlyChart"], [data-testid="stVegaLiteChart"]) [data-testid="stElementToolbar"] { display: none; }
+.ilfa-mobile-only { display: none; }
+
+/* Телефон */
+@media (max-width: 640px) {
+  /* шапка с логотипом закреплена сверху: даём ей фон, чтобы при прокрутке она не рисовалась поверх текста */
+  [data-testid="stHeader"] { background: rgba(247, 248, 250, 0.94); box-shadow: 0 1px 0 rgba(23, 33, 45, 0.06); }
+  /* плитки метрик по две в ряд, а не каждая на весь экран */
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) { flex-wrap: wrap; gap: .6rem; }
+  [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
+    flex: 1 1 calc(50% - .3rem) !important; min-width: calc(50% - .3rem) !important; width: calc(50% - .3rem) !important;
+  }
+  [data-testid="stMetric"] { padding: .7rem .8rem !important; }
+  [data-testid="stMetricValue"] { font-size: 1.3rem !important; }
+  .ilfa-mobile-only { display: block; }
+}

@@ -30,7 +30,7 @@ st.markdown(f":green-badge[{p.get('segment') or 'Без сегмента'}]")
 m = st.columns(4)
 m[0].metric("Визитов", p["n_visits"], border=True)
 m[1].metric("Выручка", rub(p["revenue"]), border=True)
-m[2].metric("Прогноз LTV на год", rub(p.get("ltv_pred")), border=True)
+m[2].metric("LTV на год", rub(p.get("ltv_pred")), border=True, help="Прогноз выручки от пациента на 12 месяцев")
 m[3].metric("Дней с визита", p["days_since_last"], border=True)
 st.caption(f"Пол: {GENDERS.get(p['gender'], p['gender'])} · Первый визит: {ru_date(p['first_visit'])} · Последний: {ru_date(p['last_visit'])} · "
            f"Врач: {p.get('main_doctor') or '—'} · Категории: {(p.get('categories') or '—').replace(',', ', ')}"
