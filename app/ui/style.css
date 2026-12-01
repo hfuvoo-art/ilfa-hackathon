@@ -220,12 +220,15 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 .ilfa-burst { position: absolute; left: 50%; top: 45%; width: 8px; height: 8px; margin: -4px; border-radius: 999px; background: #A8C7E8; pointer-events: none; }
 .ilfa-burst-fixed { position: fixed; z-index: 1000004; left: 0; top: 0; }
 .ilfa-burst.ring { width: 160px; height: 160px; margin: -80px; background: none; border: 2px solid #A8C7E8; }
-@media (max-width: 640px) {
+/* до 1100 px колонка текста рядом с зубом слишком узкая: зуб сверху, текст по центру под ним */
+@media (max-width: 1100px) {
   .ilfa-hero { flex-direction: column; text-align: center; }
+}
+@media (max-width: 640px) {
   .ilfa-tooth { width: 190px; height: 202px; }
 }
 .ilfa-hero b { display: block; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; opacity: .85; margin-bottom: 6px; }
-.ilfa-hero p { margin: 0; font-size: 1.05rem; max-width: 34ch; line-height: 1.5; }
+.ilfa-hero p { margin: 0; font-size: 1.05rem; line-height: 1.5; }  /* ширина как у заголовка: без max-width текст не уезжает от края */
 /* Каждое слово выезжает снизу из-под маски, по очереди; подзаголовок проявляется через 0,3 с после заголовка */
 .ilfa-w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .08em; }
 .ilfa-w > span { display: inline-block; animation: word-up var(--m-big) var(--m-ease) both; animation-delay: calc(var(--i) * var(--m-word)); }
@@ -250,7 +253,7 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 /* Телефон */
 @media (max-width: 640px) {
   /* шапка с логотипом закреплена сверху: даём ей фон, чтобы при прокрутке она не рисовалась поверх текста */
-  [data-testid="stHeader"] { background: rgba(247, 248, 250, 0.94); box-shadow: 0 1px 0 rgba(23, 33, 45, 0.06); }
+  [data-testid="stHeader"] { background: #F7F8FA; box-shadow: 0 1px 0 rgba(23, 33, 45, 0.06); }
   /* плитки метрик по две в ряд, а не каждая на весь экран */
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) { flex-wrap: wrap; gap: .6rem; }
   [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] [data-testid="stMetric"]) > [data-testid="stColumn"] {
@@ -260,3 +263,5 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
   [data-testid="stMetricValue"] { font-size: 1.3rem !important; }
   .ilfa-mobile-only { display: block; }
 }
+/* Английская подсказка «Press Enter to submit form» налезает на текст в поле — прячем */
+[data-testid="InputInstructions"] { display: none; }

@@ -146,7 +146,7 @@
       if (!node || counted.has(node)) return;
       counted.add(node);
       const text = node.nodeValue;
-      const m = text.match(/\d[\d\s  ]*(?:[.,]\d+)?/);
+      const m = text.match(/\d+(?:[\s  ]\d{3})*(?:[.,]\d+)?/); // разряды через пробел, но не «1 из 30»
       if (!m) return;
       const raw = m[0];
       const decimals = (raw.split(/[.,]/)[1] || '').length;
