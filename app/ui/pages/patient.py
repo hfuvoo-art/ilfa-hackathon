@@ -3,6 +3,8 @@ import streamlit as st
 
 from api_client import CHANNELS, GENDERS, RESULTS, TAGS, TONES, TRIGGERS, get, header, post, rub, ru_date
 
+SOURCES = {"template": "шаблон", "llm": "нейросеть"}  # offers.generated_by по-русски
+
 header("Карточка пациента", "Вся история пациента, его предложения и прошлые контакты на одном экране.")
 
 q = st.text_input("Поиск по фамилии или имени", placeholder="Например: Фамилия 12")
@@ -42,7 +44,7 @@ for o in offers:
     with st.container(border=True):
         st.markdown(f"**{TRIGGERS.get(o['trigger'], o['trigger'])}** — {o['reason']}. Предложение: {o['offer']}")
         st.caption(f"Тон: {TONES.get(o['tone'], o['tone'])} · Канал: {CHANNELS.get(o['channel'], o['channel'])} · "
-                   f"Ожидаемая выручка по такому поводу: {o['expected_value']:,.0f} ₽ · Источник текста: {o['generated_by']}".replace(",", " "))
+                   f"Ожидаемая выручка по такому поводу: {o['expected_value']:,.0f} ₽ · Текст: {SOURCES.get(o['generated_by'], o['generated_by'])}".replace(",", " "))
         st.code(o["text"], language=None, wrap_lines=True)
         if st.button("Перегенерировать текст", key=f"regen_{o['offer_id']}"):
             r = post(f"/patients/{pid}/offers/regenerate")

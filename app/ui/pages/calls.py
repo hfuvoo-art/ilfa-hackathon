@@ -37,7 +37,8 @@ m = st.columns(3)
 m[0].metric("Звонков в списке", len(rows), border=True)
 m[1].metric("Ожидаемая выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True)
 m[2].metric("Уже обзвонено", f"{done} из {len(rows)}", border=True)
-st.caption("Порядок: выше те, у кого больше ожидаемая выручка и срочнее повод. Одинаковых поводов подряд не больше трёх.")
+st.caption("Ожидаемая выручка звонка = средний чек по услуге повода × вероятность, что пациент запишется. "
+           "Порядок: выше те, у кого больше ожидаемая выручка и срочнее повод. Одинаковых поводов подряд не больше трёх.")
 
 for place, r in enumerate(rows, 1):
     with st.container(border=True):

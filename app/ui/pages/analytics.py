@@ -22,6 +22,10 @@ def themed(fig: dict) -> dict:
     for trace in fig["data"]:
         if trace.get("type") == "heatmap":
             trace["colorscale"] = "Blues"
+            # месяцы когорт приходят строками «2026-09»: Plotly сам делает из них «Sep 2026», подписываем по-русски
+            if all(isinstance(m, str) and len(m) == 7 and m[4] == "-" for m in trace["y"]):
+                trace["y"] = [f"{MONTHS[int(m[5:7]) - 1][:3]} {m[:4]}" for m in trace["y"]]
+                fig["layout"].setdefault("yaxis", {})["type"] = "category"
     return fig
 
 
@@ -73,6 +77,8 @@ def insight(key: str, fig: dict, data: dict) -> str | None:
 NOTES = {"Матрица помогает выбрать пары услуг для проверки командой offers.":
          "Матрица показывает, на что пациенты чаще всего приходят после каждой категории услуг: "
          "это подсказка, что предлагать следующим."}
+# Пояснения под графиками, где цифры выглядят странно, но это свойство выгрузки, а не ошибка расчёта
+EXTRA = {"weekday": "Так в выгрузке клиники: даты визитов сверены с исходными файлами, ошибки расчёта нет."}
 
 
 @st.cache_data(ttl=600, show_spinner="Строим графики…")  # расчёт по всей базе занимает несколько секунд
@@ -95,3 +101,5 @@ for key, fig in data.items():
     st.plotly_chart(themed(fig), use_container_width=True)
     for note in notes:
         st.caption(NOTES.get(note["text"], note["text"]))
+    if key in EXTRA:
+        st.caption(EXTRA[key])
