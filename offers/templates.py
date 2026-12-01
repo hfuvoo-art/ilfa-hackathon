@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+from datetime import date
+
 MAX_LEN = 300
 
 # Суть повода. Упоминаем только то, что было в истории пациента (это гарантирует триггер).
@@ -25,10 +27,10 @@ BODY = {
 
 # Пациент — ребёнок, а читает родитель: обращаемся к родителю, имя ребёнка отдельно.
 CHILD_GREETING = {
-    "care": "Здравствуйте! Это клиника «Ильфа», пациент — {name}.",
-    "calm": "Здравствуйте! Клиника «Ильфа» на связи, пациент — {name}.",
-    "reliability": "Здравствуйте! Это клиника «Ильфа», пациент — {name}.",
-    "light": "Здравствуйте! Это клиника «Ильфа», пациент — {name}.",
+    "care": "Здравствуйте! Это клиника «Ильфа». Пациент: {name}.",
+    "calm": "Здравствуйте! Это клиника «Ильфа». Пациент: {name}.",
+    "reliability": "Здравствуйте! Это клиника «Ильфа». Пациент: {name}.",
+    "light": "Здравствуйте! Это клиника «Ильфа». Пациент: {name}.",
 }
 
 GREETING = {
@@ -47,11 +49,27 @@ CLOSING = {
 }
 
 
-def render_template(trigger: str, tone: str, reason: str | None = None, child: bool = False) -> str:
-    """Готовый текст с плейсхолдером {name}. child=True — текст для родителя ребёнка-пациента."""
+# Деталь пациента после сути повода: точная дата события, чтобы тексты у пациентов с одним поводом различались.
+# Дату пишем как есть, без «прошёл год»: срок может быть больше.
+DETAIL = {
+    "implant_control": "Последний этап лечения — {date}.",
+    "hygiene_due": "Последняя гигиена — {date}.",
+    "hygiene_only": "Последняя гигиена — {date}.",
+    "unfinished_implant": "Последний этап — {date}.",
+    "unfinished_ortho": "Последняя коррекция — {date}.",
+}
+DETAIL_DEFAULT = "Последний визит — {date}."
+
+
+def render_template(trigger: str, tone: str, reason: str | None = None, child: bool = False,
+                    event_date: date | None = None) -> str:
+    """Готовый текст с плейсхолдером {name}. child=True — текст для родителя ребёнка-пациента.
+    event_date — дата события повода, попадает в текст отдельной фразой."""
     body = BODY[trigger] or f"{reason}."
     child = child or trigger == "child_checkup"
     greeting = (CHILD_GREETING if child else GREETING)[tone]
+    if event_date is not None:
+        body += " " + DETAIL.get(trigger, DETAIL_DEFAULT).format(date=event_date.strftime("%d.%m.%Y"))
     text = f"{greeting} {body} {CLOSING[tone]}"
     if len(text) > MAX_LEN:
         raise ValueError(f"Шаблон {trigger}/{tone} длиннее {MAX_LEN} символов: {len(text)}")

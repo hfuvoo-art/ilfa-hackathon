@@ -46,9 +46,20 @@ class TemplatesTests(unittest.TestCase):
             for code in ("hygiene_due", "lost_after_first", "child_checkup"):
                 text = render_template(code, tone, child=True)
                 self.assertTrue(text.startswith("Здравствуйте"), (code, tone))  # не «Маша, здравствуйте»
-                self.assertIn("пациент — {name}", text)
+                self.assertIn("Пациент: {name}", text)
         # детский осмотр всегда для родителя, даже если флаг не передали
         self.assertTrue(render_template("child_checkup", "care").startswith("Здравствуйте"))
+
+    def test_event_date_in_text(self):
+        from datetime import date
+        a = render_template("hygiene_due", "care", event_date=date(2026, 2, 7))
+        b = render_template("hygiene_due", "care", event_date=date(2026, 3, 1))
+        self.assertIn("Последняя гигиена — 07.02.2026.", a)
+        self.assertNotEqual(a, b)
+        for code, spec in CONFIG["triggers"].items():
+            for tone in TONES:
+                text = render_template(code, tone, spec.get("reason") or spec.get("reason_vacation"), True, date(2026, 2, 7))
+                self.assertLessEqual(len(text.replace("{name}", LONG_NAME)), MAX_LEN, (code, tone))
 
     def test_no_promises_or_wrong_claims(self):
         for code, tone, text in all_texts():

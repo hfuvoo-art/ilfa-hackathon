@@ -12,6 +12,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -36,6 +37,9 @@ _CHILD_HYGIENE = re.compile(r"прикус\W*\s+до\s+6|с\s+6\s+до\s+12")
 # ФИО врача в названии услуги («(Османова Ф.И. кмн)»): в повод и нейросеть не передаём.
 _DOCTOR_NAME = re.compile(r"\(?\s*[А-ЯЁ][а-яё]+\s*[А-ЯЁ]\.\s*[А-ЯЁ]\.(\s*кмн)?\s*\)?\.?")
 
+# Потолок персонального чека: не больше трёх средних чеков клиники по той же категории.
+OWN_CHECK_CAP = 3
+
 # Что ещё допускаем у пациента «только гигиена»: зубные щётки и пасты лежат в «Прочее».
 _HYGIENE_ONLY_ALLOWED = {"Гигиена", "Прочее"}
 
@@ -48,8 +52,9 @@ class Trigger:
     tone: str
     category: str | None      # категория предлагаемой услуги (для ожидаемой выручки)
     due_date: date            # когда лучше связаться
-    expected_value: float     # средний чек × вероятность отклика, ₽
+    expected_value: float     # чек пациента (или средний по клинике) × вероятность отклика, ₽
     priority: float           # expected_value × срочность
+    event_date: date | None = None  # дата события повода: её показываем в тексте пациенту
 
 
 @dataclass
@@ -134,8 +139,17 @@ def days_word(n: int) -> str:
     return f"{n} дней"
 
 
+def _own_checks(items: pd.DataFrame) -> dict[str, float]:
+    """Средний чек самого пациента по категории: сумма услуг категории в визите, только платные визиты."""
+    if items.empty:
+        return {}
+    per_visit = items.groupby(["visit_id", "category"], as_index=False)["sum"].sum()
+    per_visit = per_visit[per_visit["sum"] > 0]
+    return per_visit.groupby("category")["sum"].mean().to_dict()
+
+
 def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str | None = None,
-          services: str = "") -> Trigger:
+          services: str = "", own_check: dict[str, float] | None = None) -> Trigger:
     """Собирает триггер: повод с датой события, срок, ожидаемая выручка и приоритет."""
     spec = ctx.config["triggers"][code]
     reason = reason or spec["reason"]
@@ -154,7 +168,11 @@ def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str
 
     category = spec.get("category")
     if category:
-        check = ctx.avg_check.get(category, ctx.overall_avg_check)
+        clinic = ctx.avg_check.get(category, ctx.overall_avg_check)
+        own = (own_check or {}).get(category)
+        # Чек самого пациента в этой категории, если он у нас платил за неё; иначе средний по клинике.
+        # Не больше OWN_CHECK_CAP средних: один дорогой визит не должен выкидывать пациента в начало очереди.
+        check = min(own, OWN_CHECK_CAP * clinic) if own else clinic
     else:
         check = patient.get("avg_check") or ctx.overall_avg_check
     expected = round(float(check) * spec["p_response"], 2)
@@ -167,6 +185,7 @@ def _make(code: str, ctx: Context, patient, event_date: date | None, reason: str
         due_date=due,
         expected_value=expected,
         priority=round(expected * urgency, 2),
+        event_date=event_date,
     )
 
 
@@ -240,6 +259,7 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     ev = items["event"].to_numpy(dtype=object)
     cat = items["category"].to_numpy(dtype=object)
     dates = items["visit_date"].to_numpy(dtype=object)
+    make = partial(_make, own_check=_own_checks(items))  # ожидаемая выручка по чекам этого пациента
     days_since_last = _days(ctx, pd.to_datetime(patient["last_visit"]).date()) if patient.get("last_visit") else None
 
     # --- Имплантация ---
@@ -251,17 +271,17 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     if crown is not None:
         last_stage = max(d for d in (install, crown) if d is not None)
         if _days(ctx, last_stage) >= t["implant_control"]["period_days"]:
-            found.append(_make("implant_control", ctx, patient, last_stage,
+            found.append(make("implant_control", ctx, patient, last_stage,
                                services=_stage_service(items, last_stage, np.isin(ev, ["implant_crown", "implant_installation"]))))
 
     no_crown_after_install = install is not None and (crown is None or crown < install)
     planning_without_install = planning is not None and (install is None or install < planning)
     if no_crown_after_install and _days(ctx, last_implant_stage or install) >= t["unfinished_implant"]["period_days"]:
         stage_day = last_implant_stage or install
-        found.append(_make("unfinished_implant", ctx, patient, stage_day,
+        found.append(make("unfinished_implant", ctx, patient, stage_day,
                            services=_stage_service(items, stage_day, cat == "Имплантация")))
     elif planning_without_install and _days(ctx, planning) >= 30:
-        found.append(_make("unfinished_implant", ctx, patient, planning,
+        found.append(make("unfinished_implant", ctx, patient, planning,
                            reason=t["unfinished_implant"]["reason_planning"],
                            services=_stage_service(items, planning, ev == "implant_planning")))
 
@@ -272,39 +292,39 @@ def find_triggers(patient, items: pd.DataFrame, ctx: Context) -> list[Trigger]:
     ortho_open = ortho_active is not None and (ortho_finish is None or ortho_finish < ortho_active)
     last_ortho = _last(dates, cat == "Ортодонтия")
     if ortho_open and _days(ctx, last_ortho) > t["unfinished_ortho"]["period_days"]:
-        found.append(_make("unfinished_ortho", ctx, patient, last_ortho))
+        found.append(make("unfinished_ortho", ctx, patient, last_ortho))
 
     # --- Гигиена ---
     last_hygiene = _last(dates, cat == "Гигиена")
     if last_hygiene is not None and _days(ctx, last_hygiene) >= t["hygiene_due"]["period_days"]:
-        found.append(_make("hygiene_due", ctx, patient, last_hygiene))
+        found.append(make("hygiene_due", ctx, patient, last_hygiene))
 
     paid_categories = set(cat[items["sum"].to_numpy(dtype=float) > 0])
     recently_here = days_since_last is not None and days_since_last < t["hygiene_only"]["min_days_since_visit"]
     if "Гигиена" in paid_categories and paid_categories <= _HYGIENE_ONLY_ALLOWED and not recently_here:
-        found.append(_make("hygiene_only", ctx, patient, last_hygiene))
+        found.append(make("hygiene_only", ctx, patient, last_hygiene))
 
     # --- Возврат пациентов ---
     if days_since_last is not None:
         last_visit = ctx.as_of - timedelta(days=days_since_last)
         if patient.get("n_visits") == 1 and days_since_last > t["lost_after_first"]["period_days"]:
-            found.append(_make("lost_after_first", ctx, patient, last_visit, services=_visit_services(items)))
+            found.append(make("lost_after_first", ctx, patient, last_visit, services=_visit_services(items)))
 
         if ((patient.get("revenue") or 0) >= ctx.ltv_threshold and (patient.get("n_paid_visits") or 0) >= 2
                 and days_since_last > t["sleeping_valuable"]["period_days"]):
-            found.append(_make("sleeping_valuable", ctx, patient, last_visit))
+            found.append(make("sleeping_valuable", ctx, patient, last_visit))
 
         is_child = is_child_patient(items)
         if is_child and days_since_last > t["child_checkup"]["period_days"]:
-            found.append(_make("child_checkup", ctx, patient, last_visit))
+            found.append(make("child_checkup", ctx, patient, last_visit))
 
         # --- Сезонный повод ---
         s = t["seasonal"]
         month = ctx.as_of.month
         if days_since_last >= s["period_days"]:
             if month in s["months_school"] and is_child:
-                found.append(_make("seasonal", ctx, patient, None, reason=s["reason_school"]))
+                found.append(make("seasonal", ctx, patient, None, reason=s["reason_school"]))
             elif month in s["months_vacation"]:
-                found.append(_make("seasonal", ctx, patient, None, reason=s["reason_vacation"]))
+                found.append(make("seasonal", ctx, patient, None, reason=s["reason_vacation"]))
 
     return sorted(found, key=lambda x: (-x.priority, x.code))

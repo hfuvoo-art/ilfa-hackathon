@@ -37,7 +37,8 @@ m = st.columns(3)
 m[0].metric("Звонков в списке", len(rows), border=True)
 m[1].metric("Ожидаемая выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True)
 m[2].metric("Уже обзвонено", f"{done} из {len(rows)}", border=True)
-st.caption("Ожидаемая выручка звонка = средний чек по услуге повода × вероятность, что пациент запишется. "
+st.caption("Ожидаемая выручка звонка = средний чек пациента по услуге повода (если он её у нас не оплачивал — средний по клинике) "
+           "× вероятность, что пациент запишется. "
            "Порядок: выше те, у кого больше ожидаемая выручка и срочнее повод. Одинаковых поводов подряд не больше трёх.")
 
 for place, r in enumerate(rows, 1):
@@ -48,7 +49,7 @@ for place, r in enumerate(rows, 1):
             st.markdown(f":green-badge[{r.get('segment') or 'Без сегмента'}] "
                         f":red-badge[{TRIGGERS.get(r['trigger'], r['trigger'])}]")
             st.markdown(f"**Повод:** {r['reason']}  \n**Предложение:** {r['offer']}")
-            st.caption(f"№ {place} в очереди · Почему здесь: ожидаемая выручка по такому поводу "
+            st.caption(f"№ {place} в очереди · Почему здесь: ожидаемая выручка "
                        f"≈ {rub(round(r['expected_value'], -2))}, пациент уже принёс клинике {rub(r.get('revenue'))} · "
                        f"Тон: {TONES.get(r['tone'], r['tone'])} · Канал: {CHANNELS.get(r['channel'], r['channel'])} · "
                        f"Последний визит в клинику: {r.get('days_since_last', '—')} дн. назад")
