@@ -27,7 +27,7 @@ SYSTEM_PROMPT = (
     "4. Гарантию не упоминай: её условия клиника не подтвердила. "
     "Никаких условий, цен и сроков, которых нет в поводе.\n"
     "5. Упоминай только лечение из истории пациента. Закончи мягким вопросом про удобное время.\n"
-    "6. Не называй сроки и даты («полгода», «почти год», «месяц»): говори «давно».\n"
+    "6. Не называй сроки («полгода», «почти год», «месяц»): говори «давно». Дату можно назвать только ту, что есть в поводе.\n"
     "7. Не придумывай того, чего нет в поводе: никаких «персональных приглашений», акций, рекомендаций врача. "
     "Не пиши «рекомендуем». Возраст ребёнка неизвестен — не называй его малышом. "
     "Не приписывай врачу чувств и действий («врач помнит», «ждёт вас»). "
@@ -69,12 +69,13 @@ FORBIDDEN = re.compile(
     r"|прош(ло|ёл|ел)\s+(уже\s+)?(почти\s+)?(полгода|год|\d+\s+месяц)"  # сроки модель не придумывает
     r"|достаточно времени|уже близко|уже скоро|обеспеч|гарантию на результат|гарантия на результат"
     r"|сохран\w*\s+результат|надёжност\w*\s+результат|надежност\w*\s+результат"
-    r"|полгода|\bгода?\b|месяц|недел|\bдн(я|ей)\b|\bдень\b|\d{2}\.\d{2}\.\d{4}"  # сроки и даты модель не называет
+    r"|полгода|\bгода?\b|месяц|недел|\bдн(я|ей)\b|\bдень\b"  # сроки не называем (даты — см. DATE ниже)
     r"|рекоменд|персональн\w*\s+приглашени|малыш"
     r"|вс[её] пройд[её]т|любое удобное|в любое время|помнит|ждёт вас|ждет вас|ждёт на|ждет на|видели нас"
     r"|недолг|не больно|небольно|заглян|запишем\?|будет рад",  # разговорное и чувства врача
     re.IGNORECASE,
 )
+DATE = re.compile(r"\b\d{2}\.\d{2}\.\d{4}\b")  # дата в тексте — только если она есть в поводе (факт)
 CAPS = re.compile(r"\b[А-ЯЁ]{4,}\b")  # слово капсом
 
 
@@ -94,12 +95,16 @@ def build_messages(trigger: str, reason: str, offer: str, tone: str, channel: st
     return [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": user}]
 
 
-def check_text(text: str, history: list[str], trigger: str, child: bool = False, tone: str | None = None) -> bool:
+def check_text(text: str, history: list[str], trigger: str, child: bool = False, tone: str | None = None,
+               reason: str | None = None) -> bool:
     """Автопроверка ответа модели: длина, плейсхолдер, без давления, без чужого лечения."""
     if not text or len(text) > MAX_LEN or text.count("{name}") != 1 \
             or FORBIDDEN.search(text) or CAPS.search(text) or "Ильф" not in text:
         return False
     if text.count("!") > 1:  # восклицательный знак — только в приветствии
+        return False
+    # Дата допустима, только если она есть в поводе: это событие из истории пациента, а не выдумка.
+    if any(d not in (reason or "") for d in DATE.findall(text)):
         return False
     if re.search(r"(^|[.!?]\s*)Удобное время( для визита)?\?\s*$", text):  # обрубок вместо вопроса
         return False
@@ -154,7 +159,7 @@ def generate_text(trigger: str, reason: str, offer: str, tone: str, channel: str
             text = call(messages).strip().strip('"«»')
         except Exception as exc:  # нет сети, неверный ключ, лимиты — демо не должно падать
             raise LLMUnavailable(type(exc).__name__) from exc
-        if check_text(text, history, trigger, child, tone):
+        if check_text(text, history, trigger, child, tone, reason):
             return text
     return None
 
