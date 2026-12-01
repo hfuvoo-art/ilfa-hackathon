@@ -55,10 +55,15 @@ DETAIL = {
     "implant_control": "Последний этап лечения — {date}.",
     "hygiene_due": "Последняя гигиена — {date}.",
     "hygiene_only": "Последняя гигиена — {date}.",
-    "unfinished_implant": "Последний этап — {date}.",
+    "unfinished_implant": "Последний визит по имплантации — {date}.",
     "unfinished_ortho": "Последняя коррекция — {date}.",
 }
 DETAIL_DEFAULT = "Последний визит — {date}."
+
+
+# «Гарантия» уместна только при имплантации: на плановой коррекции брекетов о ней не спрашивают.
+GUARANTEE_TRIGGERS = {"implant_control", "unfinished_implant"}
+CLOSING_NO_GUARANTEE = "Подберём удобное время и ответим на все вопросы."
 
 
 def render_template(trigger: str, tone: str, reason: str | None = None, child: bool = False,
@@ -70,7 +75,10 @@ def render_template(trigger: str, tone: str, reason: str | None = None, child: b
     greeting = (CHILD_GREETING if child else GREETING)[tone]
     if event_date is not None:
         body += " " + DETAIL.get(trigger, DETAIL_DEFAULT).format(date=event_date.strftime("%d.%m.%Y"))
-    text = f"{greeting} {body} {CLOSING[tone]}"
+    closing = CLOSING[tone]
+    if tone == "reliability" and trigger not in GUARANTEE_TRIGGERS:
+        closing = CLOSING_NO_GUARANTEE
+    text = f"{greeting} {body} {closing}"
     if len(text) > MAX_LEN:
         raise ValueError(f"Шаблон {trigger}/{tone} длиннее {MAX_LEN} символов: {len(text)}")
     return text

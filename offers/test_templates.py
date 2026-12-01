@@ -61,6 +61,11 @@ class TemplatesTests(unittest.TestCase):
                 text = render_template(code, tone, spec.get("reason") or spec.get("reason_vacation"), True, date(2026, 2, 7))
                 self.assertLessEqual(len(text.replace("{name}", LONG_NAME)), MAX_LEN, (code, tone))
 
+    def test_guarantee_only_for_implants(self):
+        self.assertIn("гарантии", render_template("unfinished_implant", "reliability"))
+        for code in ("unfinished_ortho", "hygiene_due", "sleeping_valuable"):
+            self.assertNotIn("гарантии", render_template(code, "reliability"), code)
+
     def test_no_promises_or_wrong_claims(self):
         for code, tone, text in all_texts():
             self.assertNotRegex(text, r"[Вв]сё пройдёт|без боли|сохранить результат|лучшая", (code, tone))
