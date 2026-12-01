@@ -24,6 +24,7 @@ services:
       APP_PASSWORD: ${APP_PASSWORD:-}
     ports:
       - "8501:8501"
+      - "80:8501"  # обычный порт: нестандартный 8501 режут часть VPN и мобильных сетей
     depends_on:
       - api
 
