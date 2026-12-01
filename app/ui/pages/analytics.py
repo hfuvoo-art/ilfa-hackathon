@@ -2,7 +2,7 @@ import json
 
 import streamlit as st
 
-from api_client import get, source_badge
+from api_client import get, rub, source_badge
 
 st.title("Графики и выводы")
 st.caption("Выводы аналитика по всей базе. Обновляются раз в 10 минут и сразу после загрузки новых визитов.")
@@ -25,6 +25,56 @@ def themed(fig: dict) -> dict:
     return fig
 
 
+MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+DAYS = {"Пн": "понедельник", "Вт": "вторник", "Ср": "среду", "Чт": "четверг", "Пт": "пятницу", "Сб": "субботу", "Вс": "воскресенье"}
+
+
+def month(iso: str) -> str:
+    return f"{MONTHS[int(iso[5:7]) - 1]} {iso[:4]}"
+
+
+def insight(key: str, fig: dict, data: dict) -> str | None:
+    """Главный вывод графика одной строкой с цифрой. Считается из данных самого графика."""
+    d = fig["data"]
+    if key == "segments":
+        n, name = max(zip(d[0]["x"], d[0]["y"]))
+        return f"Самый большой сегмент — «{name}»: {n} пациентов, {n / sum(d[0]['x']):.0%} базы."
+    if key == "pareto":
+        cut = next(t for t in d if t.get("name") == "Порог 80%")
+        return f"{cut['x'][0]:.0%} пациентов приносят 80% выручки клиники."
+    if key == "ltv":
+        pred = next(t for t in d if "Прогноз" in (t.get("name") or ""))
+        seg = data.get("segments", {}).get("data", [{}])[0]
+        size = dict(zip(seg.get("y", []), seg.get("x", [])))
+        # сегменты меньше 30 человек не берём: прогноз по нескольким пациентам ненадёжен
+        v, name = max((v, n) for v, n in zip(pred["y"], pred["x"]) if size.get(n, 30) >= 30)
+        return f"Самый высокий прогноз LTV на год среди крупных сегментов — «{name}»: {rub(v)} на пациента."
+    if key == "services":
+        v, name = max(zip(d[0]["x"], d[0]["y"]))
+        return f"Больше всего выручки приносит услуга «{name.split(' · ')[0]}»: {rub(v)} за год."
+    if key == "retention":
+        z = [row[-1] for row in d[0]["z"] if row[-1] is not None]
+        return f"Через 90 дней после первого визита возвращаются в среднем {sum(z) / len(z):.0%} новых пациентов."
+    if key == "transitions":
+        share, a, b = max((s, a, b) for a, row in zip(d[0]["y"], d[0]["z"]) for b, s in zip(d[0]["x"], row)
+                          if s is not None and a != b)
+        return f"Самый частый переход: после «{a}» в {share:.0%} случаев следующий визит — «{b}»."
+    if key == "monthly":
+        rev = next(t for t in d if t.get("name") == "Выручка")
+        hi, lo = max(zip(rev["y"], rev["x"])), min(zip(rev["y"], rev["x"]))
+        return f"Лучший месяц по выручке — {month(hi[1])} ({rub(hi[0])}), слабейший — {month(lo[1])} ({rub(lo[0])})."
+    if key == "weekday":
+        hi, lo = max(zip(d[0]["y"], d[0]["x"])), min(zip(d[0]["y"], d[0]["x"]))
+        return f"Больше всего визитов в {DAYS[hi[1]]} ({hi[0]}), меньше всего в {DAYS[lo[1]]} ({lo[0]})."
+    return None
+
+
+# Подписи аналитика, которые звучат как внутренние заметки команды, — простыми словами
+NOTES = {"Матрица помогает выбрать пары услуг для проверки командой offers.":
+         "Матрица показывает, на что пациенты чаще всего приходят после каждой категории услуг: "
+         "это подсказка, что предлагать следующим."}
+
+
 @st.cache_data(ttl=600, show_spinner="Строим графики…")  # расчёт по всей базе занимает несколько секунд
 def charts():
     return get("/charts")
@@ -35,10 +85,13 @@ if not data:
     st.info("Графики строятся только по реальной базе. Сейчас приложение работает на фейковых данных.")
     st.stop()
 
-for fig in data.values():
-    # Вывод под графиком аналитик кладёт подписью внутри рисунка: она наезжает на оси и обрезается.
-    # Показываем его обычным текстом под графиком.
+for key, fig in data.items():
+    # Над графиком — главный вывод с цифрой. Подпись аналитика лежит внутри рисунка, наезжает на оси
+    # и обрезается, поэтому показываем её обычным текстом под графиком.
+    line = insight(key, fig, data)
+    if line:
+        st.markdown(f"**{line}**")
     notes = fig["layout"].pop("annotations", [])
     st.plotly_chart(themed(fig), use_container_width=True)
     for note in notes:
-        st.caption(note["text"])
+        st.caption(NOTES.get(note["text"], note["text"]))

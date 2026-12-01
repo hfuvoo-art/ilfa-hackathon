@@ -28,6 +28,36 @@
     toothSparks: 10,        // сколько искр разлетается по нажатию
   };
 
+  // ---- Русские подсказки вместо английских у встроенных элементов Streamlit (работает и без анимаций) ----
+  const RU = {
+    'Choose an option': 'Выберите', 'Open': 'Открыть', 'Clear all': 'Очистить', 'Clear value': 'Очистить',
+    'Decrement': 'Меньше', 'Increment': 'Больше', 'Show password text': 'Показать пароль',
+    'Hide password text': 'Скрыть пароль', 'Fullscreen': 'Во весь экран', 'Close fullscreen': 'Свернуть',
+    'Download as CSV': 'Скачать CSV', 'Search': 'Поиск', 'Collapse sidebar': 'Свернуть меню',
+    'Expand sidebar': 'Развернуть меню', 'Copy to clipboard': 'Скопировать', 'Press Enter to submit form': 'Нажмите Enter, чтобы отправить',
+    'Press Enter to apply': 'Нажмите Enter, чтобы применить', 'No results': 'Ничего не найдено', 'Sidebar': 'Меню', 'App pages': 'Разделы',
+    'Link to heading': 'Ссылка на раздел',
+  };
+  const translate = (box) => {
+    box.querySelectorAll('[aria-label],[title],[placeholder]').forEach((el) => {
+      for (const a of ['aria-label', 'title', 'placeholder']) {
+        const v = el.getAttribute(a);
+        if (v && RU[v]) el.setAttribute(a, RU[v]);
+      }
+    });
+    box.querySelectorAll('[data-baseweb="select"] div, [data-testid="InputInstructions"]').forEach((el) => {
+      if (el.childElementCount === 0 && RU[el.textContent]) el.textContent = RU[el.textContent];
+    });
+  };
+  const ruDoc = window.parent && window.parent !== window ? window.parent.document : document;
+  let ruQueued = false;
+  new MutationObserver(() => {
+    if (ruQueued) return;
+    ruQueued = true;
+    requestAnimationFrame(() => { ruQueued = false; translate(ruDoc.body); });
+  }).observe(ruDoc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'title'] });
+  translate(ruDoc.body);
+
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const desktop = matchMedia('(hover: hover) and (pointer: fine) and (min-width: 768px)').matches;
   if (reduced) return;

@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, get, header, post, rub, ru_date
+from api_client import CHANNELS, GENDERS, RESULTS, TAGS, TONES, TRIGGERS, get, header, post, rub, ru_date
 
 header("Карточка пациента", "Вся история пациента, его предложения и прошлые контакты на одном экране.")
 
@@ -30,9 +30,9 @@ m[0].metric("Визитов", p["n_visits"], border=True)
 m[1].metric("Выручка", rub(p["revenue"]), border=True)
 m[2].metric("Прогноз LTV на год", rub(p.get("ltv_pred")), border=True)
 m[3].metric("Дней с визита", p["days_since_last"], border=True)
-st.caption(f"Пол: {p['gender']} · Первый визит: {ru_date(p['first_visit'])} · Последний: {ru_date(p['last_visit'])} · "
+st.caption(f"Пол: {GENDERS.get(p['gender'], p['gender'])} · Первый визит: {ru_date(p['first_visit'])} · Последний: {ru_date(p['last_visit'])} · "
            f"Врач: {p.get('main_doctor') or '—'} · Категории: {(p.get('categories') or '—').replace(',', ', ')}"
-           + (f" · Теги: {', '.join(card['tags'])}" if card["tags"] else ""))
+           + (f" · Теги: {', '.join(TAGS.get(t, t) for t in card['tags'])}" if card["tags"] else ""))
 
 st.subheader("Персональные предложения")
 offers = get(f"/patients/{pid}/offers")
@@ -42,7 +42,7 @@ for o in offers:
     with st.container(border=True):
         st.markdown(f"**{TRIGGERS.get(o['trigger'], o['trigger'])}** — {o['reason']}. Предложение: {o['offer']}")
         st.caption(f"Тон: {TONES.get(o['tone'], o['tone'])} · Канал: {CHANNELS.get(o['channel'], o['channel'])} · "
-                   f"Ожидаемая выручка: {o['expected_value']:,.0f} ₽ · Источник текста: {o['generated_by']}".replace(",", " "))
+                   f"Ожидаемая выручка по такому поводу: {o['expected_value']:,.0f} ₽ · Источник текста: {o['generated_by']}".replace(",", " "))
         st.code(o["text"], language=None, wrap_lines=True)
         if st.button("Перегенерировать текст", key=f"regen_{o['offer_id']}"):
             r = post(f"/patients/{pid}/offers/regenerate")

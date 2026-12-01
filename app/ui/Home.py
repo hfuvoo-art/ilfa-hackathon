@@ -6,7 +6,7 @@ from pathlib import Path
 
 import streamlit as st
 
-st.set_page_config(page_title="Ильфа — пациенты", page_icon="🦷", layout="wide")
+st.set_page_config(page_title="Ильфа — маркетинг, который помнит пациента", page_icon="🦷", layout="wide")
 st.logo(str(Path(__file__).parent / "logo.svg"), size="large")
 # Liquid Glass: стекло, тени, анимации и тёмный текст на кнопках задаёт style.css (тема Streamlit этого не умеет)
 st.html(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>")
@@ -38,11 +38,14 @@ def login():
     _, mid, _ = st.columns([1, 3, 1])
     box = mid.container(border=True)
     box.html(LOGIN_HERO)
-    entered = box.text_input("Пароль", type="password", placeholder="Пароль выдаёт администратор стенда")
-    if entered and hmac.compare_digest(entered, PASSWORD):
+    with box.form("login", border=False):
+        entered = st.text_input("Пароль", type="password", placeholder="Введите пароль")
+        st.caption("Внутренний сервис клиники «Ильфа». Пароль выдаёт администратор стенда, нет доступа — обратитесь к нему.")
+        sent = st.form_submit_button("Войти", type="primary")
+    if sent and hmac.compare_digest(entered, PASSWORD):
         st.session_state["authed"] = True
         st.rerun()
-    if entered:
+    if sent:
         box.error("Неверный пароль")
 
 

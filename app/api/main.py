@@ -29,12 +29,24 @@ app = FastAPI(title="Ilfa — маркетинг, который помнит к
 INBOX = config.ROOT / "data" / "inbox"
 
 
+DOCTOR_COLUMNS = ("doctor", "main_doctor")
+
+
+def doctor_ids() -> dict[str, str]:
+    """ФИО врача → «Врач № N». Настоящие ФИО врачей не уходят из API: стенд публичный (персональные данные)."""
+    names = sorted(repo.table("visit_items")["doctor"].dropna().unique())
+    return {name: f"Врач № {i}" for i, name in enumerate(names, 1)}
+
+
 def records(df: pd.DataFrame) -> list[dict]:
-    """DataFrame → JSON-совместимый список словарей (NaN → None, даты → ISO)."""
+    """DataFrame → JSON-совместимый список словарей (NaN → None, даты → ISO, ФИО врачей → «Врач № N»)."""
     out = []
+    doctors = doctor_ids() if any(c in df.columns for c in DOCTOR_COLUMNS) else {}
     for row in df.to_dict(orient="records"):
         clean = {}
         for k, v in row.items():
+            if k in DOCTOR_COLUMNS and isinstance(v, str):
+                v = doctors.get(v, v)
             if isinstance(v, float) and math.isnan(v):
                 v = None
             elif isinstance(v, pd.Timestamp) and v == v.normalize():
@@ -161,13 +173,27 @@ def calls(segment: str | None = None, trigger: str | None = None, doctor: str | 
     if trigger:
         o = o[o["trigger"] == trigger]
     if doctor:
-        o = o[o["main_doctor"] == doctor]
+        real = {label: name for name, label in doctor_ids().items()}.get(doctor, doctor)  # «Врач № N» → ФИО
+        o = o[o["main_doctor"] == real]
     done = repo.contacts()
     if len(done):
         o["last_result"] = o["patient_id"].map(done.drop_duplicates("patient_id").set_index("patient_id")["result"])
     else:
         o["last_result"] = None
-    return records(personalize(o.head(limit), p))
+    return records(personalize(no_long_runs(o.head(limit)), p))
+
+
+def no_long_runs(o: pd.DataFrame, run: int = 3) -> pd.DataFrame:
+    """Не больше `run` карточек с одним поводом подряд: следующую такую карточку пропускаем вперёд другим поводом.
+    Состав очереди не меняется, порядок внутри одного повода сохраняется."""
+    rows, left = [], list(o.index)
+    while left:
+        streak = [o.at[i, "trigger"] for i in rows[-run:]]
+        blocked = streak[0] if len(streak) == run and len(set(streak)) == 1 else None
+        nxt = next((i for i in left if o.at[i, "trigger"] != blocked), left[0])
+        rows.append(nxt)
+        left.remove(nxt)
+    return o.loc[rows]
 
 
 class ContactIn(BaseModel):
@@ -226,7 +252,7 @@ def meta():
     return {
         "segments": sorted(p["segment"].dropna().unique()) if "segment" in p else [],
         "triggers": sorted(o["trigger"].dropna().unique()) if len(o) else [],
-        "doctors": sorted(p["main_doctor"].dropna().unique()) if "main_doctor" in p else [],
+        "doctors": [doctor_ids().get(d, d) for d in sorted(p["main_doctor"].dropna().unique())] if "main_doctor" in p else [],
         "queue": queue_counts(o, p),
     }
 
