@@ -9,9 +9,13 @@ header("Кому позвонить сегодня", "Пациенты с пов
 queue = queue_all = pd.DataFrame(get("/meta")["queue"], columns=["doctor", "segment", "trigger", "n"])
 
 
-def pick(col, label, column, data, names=None):
+def pick(col, label, column, data, names=None, key=None):
     counts = data.groupby(column)["n"].sum().sort_values(ascending=False)
-    choice = col.selectbox(label, ["Все"] + list(counts.index),
+    options = ["Все"] + list(counts.index)
+    # Повод может прийти с экрана «Как это работает» (кнопка «Показать в очереди»); если его нет в списке — сброс
+    if key and st.session_state.get(key, "Все") not in options:
+        st.session_state.pop(key)
+    choice = col.selectbox(label, options, key=key,
                            format_func=lambda v: f"Все ({data['n'].sum()})" if v == "Все"
                            else f"{(names or {}).get(v, v)} ({counts[v]})")
     return choice, (data if choice == "Все" else data[data[column] == choice])
@@ -19,7 +23,7 @@ def pick(col, label, column, data, names=None):
 
 c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
 doctor, queue = pick(c1, "Врач", "doctor", queue)
-trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS)
+trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS, key="calls_trigger")
 segment, queue = pick(c3, "Сегмент", "segment", queue)
 limit = c4.number_input("Сколько", 5, 500, 30, step=5)
 total = get("/stats")["patients"]

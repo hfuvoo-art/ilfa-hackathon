@@ -62,6 +62,13 @@ def _fetch_cached(path: str, params: tuple):
     return _fetch(path, dict(params))
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def queue_snapshot() -> list[dict]:
+    """Вся очередь в её порядке (без фильтров) — для экранов прогноза и «Как это работает».
+    Кэш на 10 минут, сбрасывается при загрузке xls; экран очереди звонков ходит в /calls напрямую."""
+    return _fetch("/calls", {"limit": 1000})
+
+
 def get(path: str, **params):
     params = {k: v for k, v in params.items() if v not in (None, "", "Все")}
     if path in CACHED:
