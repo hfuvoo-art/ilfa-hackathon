@@ -24,6 +24,10 @@
     pressScale: 0.97,       // масштаб кнопки при нажатии
     pageCover: 0.35,        // с, плашка заезжает снизу при переходе между страницами
     pageUncover: 0.45,      // с, плашка уезжает вверх
+    toothTilt: 12,          // градусов, наклон большого зуба за мышью на экране входа
+    toothJump: 34,          // px, высота прыжка зуба по нажатию
+    toothJumpTime: 0.8,     // с, длительность прыжка
+    toothSparks: 10,        // сколько искр разлетается по нажатию
   };
 
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -65,7 +69,7 @@
   lib.onload = () => start(doc.defaultView.Motion);
   doc.head.appendChild(lib);
 
-  function start({ animate, inView, scroll, hover, press, stagger }) {
+  function start({ animate, inView, scroll, hover, press, stagger, motionValue, springValue, styleEffect }) {
     root.classList.add('ilfa-motion');
 
     // ---- Полоска прогресса прокрутки сверху экрана ----
@@ -146,14 +150,56 @@
         return () => animate(b, { scale: 1 }, M.bouncy);
       });
       if (!desktop) return;
+      // пружина плавно догоняет цель; новая анимация на каждое движение мыши копила скорость и уводила кнопку
+      const tx = motionValue(0), ty = motionValue(0);
+      styleEffect(b, { x: springValue(tx, M.bouncy), y: springValue(ty, M.bouncy) });
       b.addEventListener('pointermove', (e) => {
         const r = b.getBoundingClientRect();
-        animate(b, {
-          x: (e.clientX - r.left - r.width / 2) * M.magnetPull,
-          y: (e.clientY - r.top - r.height / 2) * M.magnetPull,
-        }, M.spring);
+        tx.set((e.clientX - r.left - r.width / 2) * M.magnetPull);
+        ty.set((e.clientY - r.top - r.height / 2) * M.magnetPull);
       });
-      b.addEventListener('pointerleave', () => animate(b, { x: 0, y: 0 }, M.bouncy));
+      b.addEventListener('pointerleave', () => { tx.set(0); ty.set(0); });
+    };
+
+    // ---- Большой зуб на экране входа: наклоняется за мышью, по нажатию подпрыгивает и разбрасывает искры ----
+    const setupTooth = (tooth) => {
+      const body = tooth.querySelector('.ilfa-tooth-body');
+      if (desktop) {
+        const rx = motionValue(0), ry = motionValue(0);
+        styleEffect(tooth, { rotateX: springValue(rx, M.spring), rotateY: springValue(ry, M.spring) });
+        doc.addEventListener('pointermove', (e) => {
+          if (!tooth.isConnected) return;
+          const r = tooth.getBoundingClientRect();
+          // смещение мыши от центра зуба в долях экрана, наклон не больше M.toothTilt градусов
+          const dx = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / (innerWidth / 2)));
+          const dy = Math.max(-1, Math.min(1, (e.clientY - r.top - r.height / 2) / (innerHeight / 2)));
+          rx.set(-dy * M.toothTilt);
+          ry.set(dx * M.toothTilt);
+        });
+      }
+      tooth.addEventListener('click', () => {
+        // прыжок с «приседанием»: сжимается, взлетает с поворотом, мягко приземляется
+        animate(body, {
+          scaleX: [1, 1.12, 0.94, 1.04, 1],
+          scaleY: [1, 0.86, 1.1, 0.97, 1],
+          y: [0, 8, -M.toothJump, 0, 0],
+          rotate: [0, 0, -10, 4, 0],
+        }, { duration: M.toothJumpTime, ease: M.ease, times: [0, 0.18, 0.5, 0.8, 1] });
+        // волна и искры разлетаются из центра зуба
+        const ring = doc.createElement('span');
+        ring.className = 'ilfa-burst ring';
+        tooth.appendChild(ring);
+        animate(ring, { scale: [0.4, 1.5], opacity: [0.6, 0] }, { duration: 0.7, ease: M.ease }).then(() => ring.remove());
+        for (let i = 0; i < M.toothSparks; i++) {
+          const s = doc.createElement('span');
+          s.className = 'ilfa-burst';
+          tooth.appendChild(s);
+          const a = (i / M.toothSparks) * Math.PI * 2 + Math.random() * 0.4;
+          const d = 90 + Math.random() * 50;
+          animate(s, { x: [0, Math.cos(a) * d], y: [0, Math.sin(a) * d], scale: [0, 1.2, 0], opacity: [1, 1, 0] },
+            { duration: 0.8, ease: M.ease, delay: 0.12 }).then(() => s.remove());
+        }
+      });
     };
 
     // ---- Подхватываем новые элементы после каждого перезапуска Streamlit ----
@@ -163,6 +209,7 @@
       doc.querySelectorAll(CARDS).forEach((el) => once(el, '__ilfaSeen') && reveal(el));
       doc.querySelectorAll('[data-testid="stMetricValue"]').forEach((el) => once(el, '__ilfaCount') && inView(el, () => countUp(el), { amount: 0.5 }));
       doc.querySelectorAll(BTN).forEach((b) => once(b, '__ilfa') && setupButton(b));
+      doc.querySelectorAll('.ilfa-tooth').forEach((t) => once(t, '__ilfa') && setupTooth(t));
     };
     let scheduled = false;
     new MutationObserver(() => {
@@ -196,17 +243,25 @@
     dot.className = 'ilfa-cursor-dot';
     ring.className = 'ilfa-cursor-ring';
     doc.body.append(ring, dot);
+    // круг привязан пружиной к положению мыши (одна пружина на всё время, а не новая анимация на каждое движение:
+    // так он не копит скорость и не улетает за край экрана)
+    const mx = motionValue(0), my = motionValue(0);
+    const sx = springValue(mx, M.cursorSpring), sy = springValue(my, M.cursorSpring);
+    styleEffect(ring, { x: sx, y: sy });
     let first = true;
     doc.addEventListener('pointermove', (e) => {
       dot.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+      mx.set(e.clientX);
+      my.set(e.clientY);
       // при первом движении круг ставим сразу на место, иначе он прилетит из угла экрана
-      animate(ring, { x: e.clientX, y: e.clientY }, first ? { duration: 0 } : M.cursorSpring);
-      if (first) { first = false; root.classList.add('ilfa-cursor-live'); }
+      if (first) { first = false; sx.jump(e.clientX); sy.jump(e.clientY); root.classList.add('ilfa-cursor-live'); }
       const t = e.target;
       // над ссылками и кнопками круг увеличивается, над текстом и полями ввода превращается в вертикальную линию
-      ring.dataset.mode = t.closest('a, button, [role="button"], [role="option"], [data-baseweb="select"], label')
+      ring.dataset.mode = t.closest('a, button, [role="button"], [role="option"], [data-baseweb="select"], label, .ilfa-tooth')
         ? 'link'
         : t.closest('input, textarea, p, li, h1, h2, h3, [data-testid="stCode"]') ? 'text' : '';
+      root.classList.add('ilfa-cursor-live');
     });
+    doc.addEventListener('mouseout', (e) => { if (!e.relatedTarget) root.classList.remove('ilfa-cursor-live'); });
   }
 })();

@@ -186,20 +186,31 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 .ilfa-cursor-on, .ilfa-cursor-on * { cursor: none !important; }
 .ilfa-cursor-dot, .ilfa-cursor-ring { position: fixed; left: 0; top: 0; z-index: 10001; pointer-events: none; border-radius: 999px; opacity: 0; }
 .ilfa-cursor-live .ilfa-cursor-dot, .ilfa-cursor-live .ilfa-cursor-ring { opacity: 1; } /* показываем после первого движения мыши */
-.ilfa-cursor-dot { width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #17212D; }
-.ilfa-cursor-ring {
-  width: 34px; height: 34px; margin: -17px 0 0 -17px; border: 1.5px solid rgba(23, 33, 45, 0.45);
-  transition: scale var(--m-fast) var(--m-ease), border-radius var(--m-fast) var(--m-ease), width var(--m-fast) var(--m-ease);
+.ilfa-cursor-dot { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: #17212D; }
+/* Сам круг рисуем на ::after: если масштабировать элемент, который двигает скрипт, масштаб умножает и сдвиг,
+   и круг улетал вправо над кнопками и к левому краю над текстом */
+.ilfa-cursor-ring { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
+.ilfa-cursor-ring::after {
+  content: ""; position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid rgba(23, 33, 45, 0.4);
+  transition: scale var(--m-fast) var(--m-ease), border-radius var(--m-fast) var(--m-ease), background var(--m-fast);
 }
-.ilfa-cursor-ring[data-mode="link"] { scale: 1.7; background: rgba(168, 199, 232, 0.25); border-color: transparent; }
-.ilfa-cursor-ring[data-mode="text"] { scale: .06 .8; border-radius: 2px; background: #17212D; }
+.ilfa-cursor-ring[data-mode="link"]::after { scale: 1.5; background: rgba(168, 199, 232, 0.25); border-color: transparent; }
+.ilfa-cursor-ring[data-mode="text"]::after { scale: .07 .9; border-radius: 2px; background: #17212D; }
 
 /* Экран входа: стеклянная карточка и парящий зуб */
-.ilfa-hero { display: flex; align-items: center; gap: 28px; margin: 8px 0 4px; }
-.ilfa-hero img { flex: none; width: 160px; height: 160px; filter: drop-shadow(0 18px 28px rgba(80, 120, 165, 0.35)); animation: float 6s ease-in-out infinite; }
+.ilfa-hero { display: flex; align-items: center; gap: 28px; margin: 8px 0 4px; perspective: 900px; }
+/* Большой зуб: наклон за мышью и прыжок по нажатию задаёт motion.js, остальные анимации внутри tooth.svg */
+.ilfa-tooth { flex: none; position: relative; width: 280px; height: 298px; cursor: pointer; transform-style: preserve-3d; }
+.ilfa-tooth-body, .ilfa-tooth img { width: 100%; height: 100%; display: block; }
+.ilfa-tooth img { filter: drop-shadow(0 22px 30px rgba(80, 120, 165, 0.32)); user-select: none; -webkit-user-drag: none; }
+.ilfa-burst { position: absolute; left: 50%; top: 45%; width: 8px; height: 8px; margin: -4px; border-radius: 999px; background: #A8C7E8; pointer-events: none; }
+.ilfa-burst.ring { width: 160px; height: 160px; margin: -80px; background: none; border: 2px solid #A8C7E8; }
+@media (max-width: 640px) {
+  .ilfa-hero { flex-direction: column; text-align: center; }
+  .ilfa-tooth { width: 190px; height: 202px; }
+}
 .ilfa-hero b { display: block; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin-bottom: 6px; }
 .ilfa-hero p { margin: 0; font-size: 1.05rem; max-width: 34ch; line-height: 1.5; }
-@keyframes float { 50% { transform: translateY(-10px) rotate(-3deg); } }
 /* Каждое слово выезжает снизу из-под маски, по очереди; подзаголовок проявляется через 0,3 с после заголовка */
 .ilfa-w { display: inline-block; overflow: hidden; vertical-align: bottom; padding-bottom: .08em; }
 .ilfa-w > span { display: inline-block; animation: word-up var(--m-big) var(--m-ease) both; animation-delay: calc(var(--i) * var(--m-word)); }

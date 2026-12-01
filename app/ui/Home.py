@@ -17,7 +17,8 @@ st.html(f"<script>{(Path(__file__).parent / 'motion.js').read_text(encoding='utf
 PASSWORD = os.getenv("APP_PASSWORD", "")
 
 
-# Экран входа: парящий стеклянный зуб (tooth.svg) и подпись. Стили и анимация — в style.css, класс .ilfa-hero
+# Экран входа: большой анимированный зуб (tooth.svg, анимации внутри файла) и подпись. Стили — в style.css, класс .ilfa-hero.
+# Наклон зуба за мышью и прыжок с искрами по нажатию делает motion.js (класс .ilfa-tooth)
 def words(text: str, start: int = 0) -> str:
     """Слова в масках для анимации появления заголовка по словам (стили .ilfa-w в style.css)."""
     return " ".join(f'<span class="ilfa-w"><span style="--i:{start + i}">{w}</span></span>' for i, w in enumerate(text.split()))
@@ -27,14 +28,14 @@ WORDS_TAGLINE = words("Маркетинг, который помнит кажд�
 WORDS_TITLE = words("Ильфа", start=5)
 TOOTH = base64.b64encode((Path(__file__).parent / "tooth.svg").read_bytes()).decode()
 LOGIN_HERO = f"""<div class="ilfa-hero">
-<img src="data:image/svg+xml;base64,{TOOTH}" alt="">
+<div class="ilfa-tooth"><div class="ilfa-tooth-body"><img src="data:image/svg+xml;base64,{TOOTH}" alt=""></div></div>
 <div><b>{WORDS_TAGLINE}</b><h1>{WORDS_TITLE}</h1>
 <p>Кому позвонить сегодня, что предложить и как сказать — по истории визитов клиники.</p></div>
 </div>"""
 
 
 def login():
-    _, mid, _ = st.columns([1, 2.4, 1])
+    _, mid, _ = st.columns([1, 3, 1])
     box = mid.container(border=True)
     box.html(LOGIN_HERO)
     entered = box.text_input("Пароль", type="password", placeholder="Пароль выдаёт администратор стенда")
