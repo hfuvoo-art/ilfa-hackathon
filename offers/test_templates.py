@@ -5,20 +5,27 @@ import unittest
 import yaml
 
 from offers.rules import CONFIG_PATH
-from offers.templates import MAX_LEN, render_template
+from offers.templates import MAX_LEN, render_template, variant_count
 
 TONES = ["care", "calm", "reliability", "light"]
 CONFIG = yaml.safe_load(open(CONFIG_PATH, encoding="utf-8"))
 LONG_NAME = "Константин Александрович"  # имя подставится вместо {name}
+N_VARIANTS = 3
 
 
-def all_texts():
+def all_texts(variant=0):
     for code, spec in CONFIG["triggers"].items():
         reasons = [spec[k] for k in ("reason", "reason_school", "reason_vacation") if k in spec]
         for reason in reasons:
             for tone in TONES:
                 for child in (False, True):
-                    yield code, tone, render_template(code, tone, reason, child)
+                    yield code, tone, render_template(code, tone, reason, child, variant=variant)
+
+
+def every_variant():
+    """Все варианты всех текстов: ограничения стиля одинаковы для каждого варианта."""
+    for v in range(N_VARIANTS):
+        yield from all_texts(v)
 
 
 class TemplatesTests(unittest.TestCase):
@@ -26,18 +33,18 @@ class TemplatesTests(unittest.TestCase):
         self.assertEqual(len(list(all_texts())), 10 * len(TONES) * 2)  # seasonal — два варианта; взрослый/ребёнок
 
     def test_length_with_real_name_fits_sms(self):
-        for code, tone, text in all_texts():
+        for code, tone, text in every_variant():
             self.assertLessEqual(len(text.replace("{name}", LONG_NAME)), MAX_LEN, (code, tone))
 
     def test_name_placeholder_and_no_pressure(self):
-        for code, tone, text in all_texts():
+        for code, tone, text in every_variant():
             self.assertEqual(text.count("{name}"), 1, (code, tone))
             self.assertNotRegex(text, r"!!|акци|скидк|срочно", (code, tone))
             self.assertIsNone(re.search(r"\b[А-ЯЁ]{4,}\b", text), (code, tone))  # без капса
 
     def test_no_fixed_durations_in_text(self):
         # реально может пройти больше полугода/года — точная дата только в offers.reason
-        for code, tone, text in all_texts():
+        for code, tone, text in every_variant():
             self.assertNotRegex(text, r"[Пп]рош(ло|ёл)\s+(почти\s+)?(полгода|год)", (code, tone))
         self.assertIn("Давно не были на профессиональной гигиене", render_template("hygiene_due", "care"))
 
@@ -61,24 +68,45 @@ class TemplatesTests(unittest.TestCase):
                 text = render_template(code, tone, spec.get("reason") or spec.get("reason_vacation"), True, date(2026, 2, 7))
                 self.assertLessEqual(len(text.replace("{name}", LONG_NAME)), MAX_LEN, (code, tone))
 
-    def test_guarantee_only_for_implants(self):
-        self.assertIn("гарантии", render_template("unfinished_implant", "reliability"))
-        for code in ("unfinished_ortho", "hygiene_due", "sleeping_valuable"):
-            self.assertNotIn("гарантии", render_template(code, "reliability"), code)
+    def test_no_guarantee_anywhere(self):
+        # условия гарантии клиника не подтвердила — ни в одном варианте ни одного текста
+        for code, tone, text in every_variant():
+            self.assertNotIn("гарант", text.casefold(), (code, tone))
+        self.assertIn("Расскажем о следующем этапе и сроках и ответим на все вопросы. Подберём удобное время?",
+                      render_template("unfinished_implant", "reliability"))
+
+    def test_variants_differ_and_keep_date(self):
+        from datetime import date
+        for code, spec in CONFIG["triggers"].items():
+            reasons = [spec[k] for k in ("reason", "reason_school", "reason_vacation") if k in spec]
+            for reason in reasons:
+                for tone in TONES:
+                    self.assertEqual(variant_count(code, tone), N_VARIANTS, (code, tone))
+                    for child in (False, True):
+                        texts = [render_template(code, tone, reason, child, date(2026, 2, 7), v) for v in range(N_VARIANTS)]
+                        self.assertEqual(len(set(texts)), N_VARIANTS, (code, tone, child))
+                        for text in texts:
+                            self.assertLessEqual(len(text.replace("{name}", LONG_NAME)), MAX_LEN, (code, tone))
+                            self.assertIn("07.02.2026", text, (code, tone))
+                            self.assertEqual(text.count("{name}"), 1, (code, tone))
+                            self.assertEqual(text.startswith("Здравствуйте"), child or code == "child_checkup")
+                    # номер варианта берётся по модулю, вариант 0 — основной текст
+                    self.assertEqual(render_template(code, tone, reason, variant=N_VARIANTS),
+                                     render_template(code, tone, reason))
 
     def test_no_promises_or_wrong_claims(self):
-        for code, tone, text in all_texts():
+        for code, tone, text in every_variant():
             self.assertNotRegex(text, r"[Вв]сё пройдёт|без боли|сохранить результат|лучшая", (code, tone))
 
     def test_no_repeated_phrases(self):
-        for code, tone, text in all_texts():
+        for code, tone, text in every_variant():
             self.assertLessEqual(text.count("удобное"), 1, (code, tone))
             self.assertLessEqual(text.count("результат"), 1, (code, tone))
             self.assertLessEqual(text.casefold().count("лечени"), 1, (code, tone))
             self.assertLessEqual(text.casefold().count("врач"), 1, (code, tone))
 
     def test_official_style_no_colloquialisms(self):
-        for code, tone, text in all_texts():
+        for code, tone, text in every_variant():
             self.assertNotRegex(text, r"недолг|не больно|небольно|Запишем\?|виделись|будет рад|«Ильфы»", (code, tone))
             self.assertIn("клиника «Ильфа»", text.replace("Клиника", "клиника"), (code, tone))
 

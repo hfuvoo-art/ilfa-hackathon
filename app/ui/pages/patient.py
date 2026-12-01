@@ -41,21 +41,46 @@ offers = get(f"/patients/{pid}/offers")
 if not offers:
     st.caption("Повода для контакта нет.")
 llm = get("/meta").get("llm")
+
+
+def next_variant(offer_id: str):
+    """Кнопка «Показать другой вариант»: следующий шаблон или новый текст нейросети (если подключена)."""
+    key = f"variant_{offer_id}"
+    if not llm:
+        st.session_state[key] = st.session_state.get(key, 0) + 1
+        return
+    r = post(f"/patients/{pid}/offers/regenerate")
+    if not r.ok:
+        st.toast(r.json().get("detail", r.text))
+        return
+    st.session_state[key] = next((x["text"] for x in r.json() if x["offer_id"] == offer_id), "")
+    st.toast("Готово")
+
+
 for o in offers:
     with st.container(border=True):
         st.markdown(f"**{TRIGGERS.get(o['trigger'], o['trigger'])}** — {o['reason']}. Предложение: {o['offer']}")
         st.caption(f"Тон: {TONES.get(o['tone'], o['tone'])} · Канал: {CHANNELS.get(o['channel'], o['channel'])} · "
                    f"Ожидаемая выручка: {o['expected_value']:,.0f} ₽ · Текст: {SOURCES.get(o['generated_by'], o['generated_by'])}".replace(",", " "))
-        st.code(o["text"], language=None, wrap_lines=True)
-        # Без ключа нейросети regenerate вернёт тот же шаблон, поэтому кнопку «генерации» не показываем
-        if not llm:
-            st.caption("Текст собран из шаблона по поводу, тону и дате визита. Нейросеть (GigaChat) на стенде "
-                       "не подключена: с ключом здесь появится кнопка нового текста.")
-        elif st.button("Новый текст от нейросети", key=f"regen_{o['offer_id']}"):
-            r = post(f"/patients/{pid}/offers/regenerate")
-            st.toast("Готово" if r.ok else r.json().get("detail", r.text))
+        # Без ключа нейросети кнопка перебирает шаблонные варианты; с ключом — просит новый текст у нейросети
+        key = f"variant_{o['offer_id']}"
+        n = st.session_state.get(key, 0)
+        if llm and key in st.session_state:
+            text, note = st.session_state[key], None
+        elif n:
+            v = get(f"/patients/{pid}/offers/{o['offer_id']}/variant", n=n)
+            text = o["text"] if v["variant"] == 0 else v["text"]  # вариант 0 — исходный текст оффера
+            note = f"Вариант {v['variant'] + 1} из {v['variants']}"
+        else:
+            text, note = o["text"], (None if llm else "Текст собран из шаблона: повод, тон и дата визита.")
+        st.code(text, language=None, wrap_lines=True)
+        if note:
+            st.caption(note)
+        st.button("Показать другой вариант", key=f"next_{o['offer_id']}", on_click=next_variant, args=(o["offer_id"],))
 
 st.subheader("История визитов")
+if any(not v["has_services"] for v in card["visits"]):
+    st.caption("Визиты с пометкой «без услуг»: в выгрузке клиники у этих визитов нет услуг, поэтому сумма 0 ₽.")
 for v in card["visits"]:
     title = f"{ru_date(v['visit_date'])} · {v['total_sum']:,.0f} ₽".replace(",", " ") + ("" if v["has_services"] else " · без услуг")
     with st.expander(title):

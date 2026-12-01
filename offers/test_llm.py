@@ -100,10 +100,10 @@ class CheckTextTests(unittest.TestCase):
         for text, trigger in REAL_BAD_BY_TRIGGER:
             self.assertFalse(check_text(text, history, trigger, tone="reliability"), text)
 
-    def test_guarantee_only_in_reliability_tone(self):
+    def test_no_guarantee_in_any_tone(self):
         text = "{name}, здравствуйте! Это клиника «Ильфа». Давно вас не видели. Расскажем о гарантии. Подберём время?"
         self.assertFalse(check_text(text, ["Терапия"], "sleeping_valuable", tone="care"))
-        self.assertTrue(check_text(text, ["Терапия"], "sleeping_valuable", tone="reliability"))
+        self.assertFalse(check_text(text, ["Терапия"], "sleeping_valuable", tone="reliability"))
 
     def test_good_pro_text_passes(self):
         text = ("{name}, здравствуйте! Прошло много времени после хирургического приёма в клинике «Ильфа». "
@@ -116,7 +116,7 @@ class CheckTextTests(unittest.TestCase):
 
     def test_good_implant_text_passes(self):
         text = ("{name}, здравствуйте! Это клиника «Ильфа». Напоминаем о следующем этапе лечения по имплантации, "
-                "чтобы довести его до конца. Расскажем о гарантии. Подберём удобное время?")
+                "чтобы довести его до конца. Расскажем о сроках. Подберём удобное время?")
         self.assertTrue(check_text(text, ["Имплантация"], "unfinished_implant"))
 
 
