@@ -76,7 +76,7 @@ for place, r in enumerate(rows[:shown], 1):
                 st.rerun()
             if b2.button("Карточка", key=f"card_{r['offer_id']}"):
                 st.session_state["patient_id"] = r["patient_id"]
-                st.switch_page("pages/patient.py")
+                st.switch_page("views/patient.py")
 
 if len(rows) > shown:
     st.caption(f"Показано {shown} из {len(rows)}.")

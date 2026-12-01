@@ -88,7 +88,7 @@ if PASSWORD and st.session_state.get("authed"):
         st.rerun()
 
 if PASSWORD and not st.session_state.get("authed"):
-    # st.navigation вызываем всегда: иначе Streamlit сам откроет страницы из pages/ по прямой ссылке
+    # Папка страниц называется views, а не pages: из pages Streamlit сам открывает страницы по прямой ссылке, минуя пароль
     # Те же адреса, что у страниц приложения, ведут на вход: прямая ссылка без входа показывает экран входа
     # (а не «Page not found»), а после входа открывается та страница, на которую вела ссылка
     pages = [st.Page(login, title="Вход", icon=":material/lock:", default=True)] + [
@@ -99,15 +99,15 @@ else:
     position = "sidebar"
     pages = {
         "Работа с пациентами": [
-            st.Page("pages/calls.py", title="Кому позвонить сегодня", icon=":material/call:", default=True),
-            st.Page("pages/patient.py", title="Карточка пациента", icon=":material/person:"),
+            st.Page("views/calls.py", title="Кому позвонить сегодня", icon=":material/call:", default=True),
+            st.Page("views/patient.py", title="Карточка пациента", icon=":material/person:"),
         ],
         "Аналитика": [
-            st.Page("pages/segments.py", title="Сегменты", icon=":material/groups:"),
-            st.Page("pages/analytics.py", title="Графики и выводы", icon=":material/monitoring:"),
+            st.Page("views/segments.py", title="Сегменты", icon=":material/groups:"),
+            st.Page("views/analytics.py", title="Графики и выводы", icon=":material/monitoring:"),
         ],
         "Данные": [
-            st.Page("pages/upload.py", title="Загрузка визитов", icon=":material/upload_file:"),
+            st.Page("views/upload.py", title="Загрузка визитов", icon=":material/upload_file:"),
         ],
     }
 st.navigation(pages, position=position).run()

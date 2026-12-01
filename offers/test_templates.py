@@ -72,7 +72,7 @@ class TemplatesTests(unittest.TestCase):
         # условия гарантии клиника не подтвердила — ни в одном варианте ни одного текста
         for code, tone, text in every_variant():
             self.assertNotIn("гарант", text.casefold(), (code, tone))
-        self.assertIn("Расскажем о следующем этапе и сроках и ответим на все вопросы. Подберём удобное время?",
+        self.assertIn("Расскажем о плане и сроках и ответим на все вопросы. Подберём удобное время?",
                       render_template("unfinished_implant", "reliability"))
 
     def test_variants_differ_and_keep_date(self):
