@@ -39,3 +39,7 @@ textColor = "#17212D"
 [server]
 # Отдаём файлы из app/ui/static/ по адресу /app/static/ (там библиотека анимаций Motion для motion.js)
 enableStaticServing = true
+
+[browser]
+# Не отправляем статистику использования Streamlit: сервис внутренний, а без интернета это ещё и ошибка в консоли
+gatherUsageStats = false

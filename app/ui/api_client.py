@@ -28,6 +28,16 @@ TRIGGERS = {
     "seasonal": "Сезонный повод",
 }
 CHANNELS = {"call": "Звонок", "sms": "SMS", "messenger": "Мессенджер"}
+# Теги из комментариев (таблица comment_tags) — по-русски для экрана
+TAGS = {
+    "anxious": "тревожный",
+    "complex_case": "сложный случай",
+    "parent": "родитель",
+    "pregnant_or_nursing": "беременность или кормление",
+    "price_sensitive": "важна цена",
+    "thinking": "думает",
+}
+GENDERS = {"F": "женский", "M": "мужской", "unknown": "не указан"}
 
 
 def get(path: str, **params):

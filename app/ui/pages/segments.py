@@ -1,3 +1,4 @@
+import altair as alt
 import pandas as pd
 import streamlit as st
 
@@ -18,14 +19,26 @@ if not seg:
     st.stop()
 
 df = pd.DataFrame(seg)
+df["revenue_mln"] = (df["revenue"] / 1_000_000).round(1)
+
+
+def bars(column: str, title: str):
+    """Горизонтальные столбцы с подписями сегментов целиком (st.bar_chart обрезает длинные названия)."""
+    return alt.Chart(df).mark_bar(color="#A8C7E8", cornerRadiusEnd=4).encode(
+        x=alt.X(column, title=title),
+        y=alt.Y("segment", sort="-x", title=None, axis=alt.Axis(labelLimit=0)),
+        tooltip=[alt.Tooltip("segment", title="Сегмент"), alt.Tooltip(column, title=title)],
+    )
+
+
 c1, c2 = st.columns(2)
 c1.subheader("Пациентов в сегменте")
-c1.bar_chart(df.set_index("segment")["patients"], horizontal=True)
+c1.altair_chart(bars("patients", "Пациентов"), use_container_width=True)
 c2.subheader("Выручка сегмента, млн ₽")
-c2.bar_chart((df.set_index("segment")["revenue"] / 1_000_000).round(1), horizontal=True)
+c2.altair_chart(bars("revenue_mln", "Млн ₽"), use_container_width=True)
 
 money = {"format": "localized"}  # разделители тысяч по языку браузера
-st.dataframe(df.round(0), hide_index=True, use_container_width=True, column_config={
+st.dataframe(df.drop(columns="revenue_mln").round(0), hide_index=True, use_container_width=True, column_config={
     "segment": "Сегмент",
     "patients": "Пациентов",
     "revenue": st.column_config.NumberColumn("Выручка, ₽", **money),
