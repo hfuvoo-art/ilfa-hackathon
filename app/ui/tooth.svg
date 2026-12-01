@@ -1,10 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 170">
+  <!-- Большой зуб экрана входа. Анимации внутри файла (CSS): контур рисуется линией, зуб парит, по эмали пробегает блик,
+       вокруг мерцают искры, сзади дышит свечение. Наклон за мышью и прыжок по нажатию делает motion.js -->
+  <style>
+    .float { animation: float 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .shadow { animation: shadow 6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .halo { animation: halo 5s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .outline { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 1.6s cubic-bezier(.22, 1, .36, 1) .2s forwards; }
+    .enamel { opacity: 0; animation: fill .9s cubic-bezier(.22, 1, .36, 1) .9s forwards; }
+    .shine { animation: shine 4.5s cubic-bezier(.22, 1, .36, 1) 2s infinite; }
+    .spark { transform-box: fill-box; transform-origin: center; animation: spark 3s ease-in-out infinite; opacity: 0; }
+    .s2 { animation-delay: 1s; } .s3 { animation-delay: 2s; }
+    @keyframes float { 50% { transform: translateY(-8px) rotate(-3deg); } }
+    @keyframes shadow { 50% { transform: scaleX(.8); opacity: .5; } }
+    @keyframes halo { 50% { transform: scale(1.08); opacity: .7; } }
+    @keyframes draw { to { stroke-dashoffset: 0; } }
+    @keyframes fill { to { opacity: 1; } }
+    @keyframes shine { 0% { transform: translateX(-140px); } 40%, 100% { transform: translateX(160px); } }
+    @keyframes spark { 0%, 100% { opacity: 0; transform: scale(.3) rotate(0); } 50% { opacity: 1; transform: scale(1) rotate(45deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; }
+      .outline { stroke-dashoffset: 0; } .enamel { opacity: 1; } .spark { opacity: 0; }
+    }
+  </style>
   <defs>
     <radialGradient id="enamel" cx="38%" cy="28%" r="80%">
       <stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#F7F8FA"/><stop offset="1" stop-color="#B7C7D6"/>
     </radialGradient>
-    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#A8C7E8"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#7FA6CF"/></linearGradient>
+    <radialGradient id="floor"><stop offset="0" stop-color="#5A7FA8" stop-opacity=".35"/><stop offset="1" stop-color="#5A7FA8" stop-opacity="0"/></radialGradient>
+    <radialGradient id="glow"><stop offset="0" stop-color="#A8C7E8" stop-opacity=".75"/><stop offset="1" stop-color="#A8C7E8" stop-opacity="0"/></radialGradient>
+    <linearGradient id="shineGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity="0"/><stop offset=".5" stop-color="#FFFFFF" stop-opacity=".9"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <path id="tooth" d="M29 16c-11 0-19 8-19 21 0 13 5 22 8 33 3 12 4 33 13 33 8 0 8-24 15-24h6c7 0 7 24 15 24 9 0 10-21 13-33 3-11 8-20 8-33 0-13-8-21-19-21-7 0-11 4-18 4s-11-4-18-4z"/>
+    <clipPath id="clip"><use href="#tooth"/></clipPath>
   </defs>
-  <path d="M29 16c-11 0-19 8-19 21 0 13 5 22 8 33 3 12 4 33 13 33 8 0 8-24 15-24h6c7 0 7 24 15 24 9 0 10-21 13-33 3-11 8-20 8-33 0-13-8-21-19-21-7 0-11 4-18 4s-11-4-18-4z" fill="url(#enamel)" stroke="url(#rim)" stroke-width="2"/>
-  <ellipse cx="41" cy="30" rx="12" ry="6" fill="#FFFFFF" opacity=".85" transform="rotate(-20 41 30)"/>
+
+  <circle class="halo" cx="80" cy="78" r="72" fill="url(#glow)"/>
+  <ellipse class="shadow" cx="80" cy="154" rx="36" ry="7" fill="url(#floor)"/>
+
+  <g class="float">
+    <g transform="translate(20 18)">
+      <use class="enamel" href="#tooth" fill="url(#enamel)"/>
+      <g clip-path="url(#clip)">
+        <g transform="skewX(-20)"><rect class="shine" x="0" y="-20" width="34" height="150" fill="url(#shineGrad)"/></g>
+      </g>
+      <path class="outline" d="M29 16c-11 0-19 8-19 21 0 13 5 22 8 33 3 12 4 33 13 33 8 0 8-24 15-24h6c7 0 7 24 15 24 9 0 10-21 13-33 3-11 8-20 8-33 0-13-8-21-19-21-7 0-11 4-18 4s-11-4-18-4z" fill="none" stroke="url(#rim)" stroke-width="2.5" stroke-linejoin="round" pathLength="1"/>
+      <ellipse class="enamel" cx="41" cy="30" rx="12" ry="6" fill="#FFFFFF" opacity=".85" transform="rotate(-20 41 30)"/>
+    </g>
+  </g>
+
+  <!-- искры: четырёхлучевые звёздочки -->
+  <path class="spark" d="M134 34l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#A8C7E8"/>
+  <path class="spark s2" d="M24 54l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#7FA6CF"/>
+  <path class="spark s3" d="M128 112l2 5 5 2-5 2-2 5-2-5-5-2 5-2z" fill="#A8C7E8"/>
 </svg>
