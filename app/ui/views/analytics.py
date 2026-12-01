@@ -19,6 +19,11 @@ def themed(fig: dict) -> dict:
     fig = json.loads(text)
     # прозрачный фон: график лежит на стеклянной подложке из style.css
     fig["layout"]["paper_bgcolor"] = fig["layout"]["plot_bgcolor"] = "rgba(0,0,0,0)"
+    # Деньги на осях по-русски: «4 000 000» вместо «4M», дробная часть через запятую
+    fig["layout"]["separators"] = ", "
+    for name, axis in fig["layout"].items():
+        if name.startswith(("xaxis", "yaxis")) and "₽" in str(axis.get("title")) and "tickformat" not in axis:
+            axis["tickformat"] = ",.0f"
     for trace in fig["data"]:
         if trace.get("type") == "heatmap":
             trace["colorscale"] = "Blues"

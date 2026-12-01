@@ -55,7 +55,7 @@ by_trigger = last.rename(columns={"Результат": "label"}).groupby(["trig
 c2.altair_chart(alt.Chart(by_trigger).mark_bar(cornerRadiusEnd=6, stroke="#B7C7D6", strokeWidth=0.5).encode(
     x=alt.X("sum(n):Q", title="Пациентов", axis=alt.Axis(tickMinStep=1)),
     y=alt.Y("trigger:N", sort="-x", title=None, axis=alt.Axis(labelLimit=0)),
-    color=alt.Color("label:N", scale=scale, legend=alt.Legend(orient="bottom", title=None)),
+    color=alt.Color("label:N", scale=scale, legend=alt.Legend(orient="bottom", title=None, columns=3)),
     tooltip=[alt.Tooltip("trigger:N", title="Повод"), alt.Tooltip("label:N", title="Результат"),
              alt.Tooltip("n:Q", title="Пациентов")],
 ), use_container_width=True)

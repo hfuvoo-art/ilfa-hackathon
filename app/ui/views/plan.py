@@ -37,11 +37,11 @@ profit = value * margin / 100 - cost
 
 m = st.columns(4)
 m[0].metric("Ждут контакта", f"{n}", border=True)
-m[1].metric("Рабочих дней на всю очередь", days, border=True, help=f"{n} пациентов ÷ {per_day} в день")
-m[2].metric("Ожидаемая выручка", rub(value), border=True,
-            help="Сумма по очереди: средний чек по услуге повода × вероятность записи")
-m[3].metric("Маржа минус время администратора", rub(profit), border=True,
-            help=f"{margin}% от ожидаемой выручки минус {rub(cost)} оплаты времени ({minutes} мин × {rate} ₽/ч на пациента)")
+m[1].metric("Дней на очередь", days, border=True, help=f"{n} пациентов ÷ {per_day} в день")
+m[2].metric("Выручка", rub(value), border=True,
+            help="Ожидаемая выручка всей очереди: средний чек по услуге повода × вероятность записи")
+m[3].metric("Чистый эффект", rub(profit), border=True,
+            help=f"Маржа минус время администратора: {margin}% от ожидаемой выручки минус {rub(cost)} оплаты времени ({minutes} мин × {rate} ₽/ч на пациента)")
 
 # Кривая: сколько ожидаемой выручки набирается, если звонить строго по очереди
 q["pos"] = q.index + 1
@@ -61,7 +61,7 @@ area = alt.Chart(q[["pos", "cum", "day"]]).mark_area(
                               alt.GradientStop(color="#A8C7E8", offset=1)]),
 ).encode(
     x=alt.X("pos:Q", title="Пациент в очереди по порядку"),
-    y=alt.Y("cum:Q", title="Ожидаемая выручка, ₽", axis=alt.Axis(format="~s")),
+    y=alt.Y("cum:Q", title="Ожидаемая выручка, ₽", axis=alt.Axis(labelExpr="replace(format(datum.value / 1e6, '.1f'), '.', ',') + ' млн'")),
     tooltip=[alt.Tooltip("pos:Q", title="Позиция"), alt.Tooltip("day:Q", title="День обзвона"),
              alt.Tooltip("cum:Q", title="Накоплено, ₽", format=",.0f")],
 )
