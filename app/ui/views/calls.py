@@ -36,7 +36,7 @@ if not rows:
 done = sum(1 for r in rows if r.get("last_result") and r["last_result"] != "call_back")
 m = st.columns(3)
 m[0].metric("Звонков", len(rows), border=True)
-m[1].metric("Выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
+m[1].metric("Выручка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
 m[2].metric("Обзвонено", f"{done} из {len(rows)}", border=True,
             help="Считаются «Записался», «Не дозвонились», «Отказ», «Сообщение отправлено». «Перезвонить» не считается.")
 st.caption("Ожидаемая выручка звонка = средний чек пациента по услуге повода (если он её у нас не оплачивал — средний по клинике) "
@@ -76,7 +76,7 @@ for place, r in enumerate(rows[:shown], 1):
                 st.rerun()
             if b2.button("Карточка", key=f"card_{r['offer_id']}"):
                 st.session_state["patient_id"] = r["patient_id"]
-                st.switch_page("pages/patient.py")
+                st.switch_page("views/patient.py")
 
 if len(rows) > shown:
     st.caption(f"Показано {shown} из {len(rows)}.")

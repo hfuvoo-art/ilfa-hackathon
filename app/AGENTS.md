@@ -43,7 +43,7 @@
 ## Шаги
 
 ### Шаг 1. Каркас (часы 0–4)
-- Структура `app/api/main.py`, `app/ui/Home.py` + `app/ui/pages/`.
+- Структура `app/api/main.py`, `app/ui/Home.py` + `app/ui/views/`.
 - `app/fixtures.py` с фейковыми данными по контракту; API отдаёт заглушки.
 - `Dockerfile` + `docker-compose.yml` + `.env.example` (`DATABASE_URL`, `API_URL`, `LLM_API_KEY=`).
 - `Makefile`: `make api`, `make ui`, `make load` (вызывает `python -m etl.load`), `make offers`.

@@ -51,5 +51,8 @@ st.subheader("Выгрузка сегмента для рассылки")
 choice = st.selectbox("Сегмент", df["segment"].tolist())
 patients = pd.DataFrame(get("/patients", segment=choice, limit=5000))
 st.caption(f"{len(patients)} пациентов")
+done = f"Файл готов: {len(patients)} пациентов сегмента «{choice}»."
 st.download_button("Скачать CSV", patients.to_csv(index=False).encode("utf-8-sig"),
-                   file_name=f"segment_{choice}.csv", mime="text/csv")
+                   file_name=f"segment_{choice}.csv", mime="text/csv", on_click=lambda: st.toast(done, icon=":material/download:"))
+st.caption("CSV в кодировке UTF-8, открывается в Excel без искажения букв. Фамилии и имена в базе обезличены "
+           "(«Фамилия 12»), телефонов в выгрузке клиники нет.")

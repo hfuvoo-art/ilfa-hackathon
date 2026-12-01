@@ -10,6 +10,7 @@ import io
 import json
 import math
 import os
+import re
 from contextlib import redirect_stdout
 from datetime import date, datetime
 from pathlib import Path
@@ -24,6 +25,8 @@ from analytics.segments import compute_segments
 from app import config, repository as repo
 from etl.load import load
 from offers.build import build as build_offers
+from offers.rules import is_child_patient
+from offers.templates import render_template, variant_count
 
 app = FastAPI(title="Ilfa — маркетинг, который помнит каждого пациента", version="0.1.0")
 
@@ -145,6 +148,25 @@ def patient_offers(patient_id: str):
         return []
     o = o[o["patient_id"] == patient_id].sort_values("priority", ascending=False)
     return records(personalize(o, repo.table("patients")))
+
+
+@app.get("/patients/{patient_id}/offers/{offer_id}/variant")
+def offer_variant(patient_id: str, offer_id: str, n: int = 0):
+    """Другой шаблонный вариант текста оффера (без нейросети). Вариант 0 — исходный шаблон.
+    Дату события берём из reason (offers.build пишет её туда же), признак ребёнка — так же, как offers.build."""
+    o = repo.table("offers")
+    row = o[(o["patient_id"] == patient_id) & (o["offer_id"] == offer_id)] if len(o) else o
+    if row.empty:
+        raise HTTPException(404, "Предложение не найдено")
+    offer = row.iloc[0]
+    found = re.search(r"\d{2}\.\d{2}\.\d{4}", str(offer["reason"]))  # у сезонного повода даты нет
+    event_date = datetime.strptime(found.group(), "%d.%m.%Y").date() if found else None
+    v, it = repo.table("visits"), repo.table("visit_items")
+    child = is_child_patient(it[it["visit_id"].isin(v.loc[v["patient_id"] == patient_id, "visit_id"])])
+    count = variant_count(offer["trigger"], offer["tone"])
+    text = render_template(offer["trigger"], offer["tone"], offer["reason"], child, event_date, variant=n % count)
+    texts = personalize(pd.DataFrame([{"patient_id": patient_id, "text": text}]), repo.table("patients"))
+    return {"text": texts["text"].iloc[0], "variant": n % count, "variants": count}
 
 
 @app.post("/patients/{patient_id}/offers/regenerate")

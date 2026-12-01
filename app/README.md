@@ -108,5 +108,5 @@ app/
   api/main.py      FastAPI
   ui/Home.py       Streamlit, навигация
   ui/api_client.py клиент к API, русские подписи
-  ui/pages/        calls, patient, segments, analytics, upload
+  ui/views/        calls, patient, segments, analytics, upload
 ```
