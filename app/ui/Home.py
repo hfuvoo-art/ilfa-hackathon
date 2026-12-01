@@ -40,7 +40,7 @@ def login():
     box.html(LOGIN_HERO)
     with box.form("login", border=False):
         entered = st.text_input("Пароль", type="password", placeholder="Введите пароль")
-        st.caption("Внутренний сервис клиники «Ильфа». Пароль выдаёт администратор стенда, нет доступа — обратитесь к нему.")
+        st.caption("Внутренний сервис клиники «Ильфа». Пароль выдаёт администратор стенда. Нет доступа? Напишите в Telegram: [@hfuvo](https://t.me/hfuvo).")
         sent = st.form_submit_button("Войти", type="primary")
     if sent and hmac.compare_digest(entered, PASSWORD):
         st.session_state["authed"] = True
