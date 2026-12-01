@@ -36,7 +36,8 @@
     'Download as CSV': 'Скачать CSV', 'Search': 'Поиск', 'Collapse sidebar': 'Свернуть меню',
     'Expand sidebar': 'Развернуть меню', 'Copy to clipboard': 'Скопировать', 'Press Enter to submit form': 'Нажмите Enter, чтобы отправить',
     'Press Enter to apply': 'Нажмите Enter, чтобы применить', 'No results': 'Ничего не найдено', 'Sidebar': 'Меню', 'App pages': 'Разделы',
-    'Link to heading': 'Ссылка на раздел',
+    'Link to heading': 'Ссылка на раздел', 'Upload': 'Выбрать файл', 'Browse files': 'Выбрать файл',
+    'Drag and drop files here': 'Перетащите файлы сюда', 'Drag and drop a file here': 'Перетащите файл сюда',
   };
   const translate = (box) => {
     box.querySelectorAll('[aria-label],[title],[placeholder]').forEach((el) => {
@@ -45,8 +46,12 @@
         if (v && RU[v]) el.setAttribute(a, RU[v]);
       }
     });
-    box.querySelectorAll('[data-baseweb="select"] div, [data-testid="InputInstructions"]').forEach((el) => {
-      if (el.childElementCount === 0 && RU[el.textContent]) el.textContent = RU[el.textContent];
+    box.querySelectorAll('[data-baseweb="select"] div, [data-testid="InputInstructions"], [data-testid="stFileUploaderDropzone"] *').forEach((el) => {
+      if (el.childElementCount !== 0) return;
+      const t = el.textContent.trim();
+      if (RU[t]) el.textContent = RU[t];
+      // подпись загрузчика «200MB per file • XLS»
+      else if (/MB per file/.test(t)) el.textContent = t.replace(/(\d+)MB per file/, 'до $1 МБ на файл').replace('XLS', 'формат XLS');
     });
   };
   const ruDoc = window.parent && window.parent !== window ? window.parent.document : document;

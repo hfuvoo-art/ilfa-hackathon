@@ -5,7 +5,7 @@ import streamlit as st
 from api_client import get, rub, source_badge
 
 st.title("Графики и выводы")
-st.caption("Выводы аналитика по всей базе. Обновляются раз в 10 минут и сразу после загрузки новых визитов.")
+st.caption("Выводы аналитика по всей базе. Обновляются раз в сутки и сразу после загрузки новых визитов.")
 source_badge()
 
 # Цвета графиков аналитика → цвета темы сайта (.streamlit/config.toml). Сами графики не меняем.
@@ -81,7 +81,25 @@ NOTES = {"Матрица помогает выбрать пары услуг д�
 EXTRA = {"weekday": "Так в выгрузке клиники: даты визитов сверены с исходными файлами, ошибки расчёта нет."}
 
 
-@st.cache_data(ttl=600, show_spinner="Строим графики…")  # расчёт по всей базе занимает несколько секунд
+def how_to_read(key: str, fig: dict) -> str | None:
+    """Подсказка, как читать плотную тепловую карту, с примером из её же данных."""
+    d = fig["data"][0]
+    if key == "retention":
+        y, z = d["y"][0], d["z"][0]
+        if len(y) == 7 and y[4] == "-":  # «2025-10» → «окт 2025», как на оси
+            y = f"{MONTHS[int(y[5:7]) - 1][:3]} {y[:4]}"
+        value = next((v for v in reversed(z) if v is not None), None)
+        if value is not None:
+            return (f"Как читать: строка — месяц первого визита, столбец — сколько дней прошло, в клетке — доля "
+                    f"вернувшихся. Например: из пациентов, впервые пришедших в {y}, за {d['x'][z.index(value)]} вернулись {value:.0%}.")
+    if key == "transitions":
+        share, a, b = max((s, a, b) for a, row in zip(d["y"], d["z"]) for b, s in zip(d["x"], row) if s is not None and a != b)
+        return (f"Как читать: строка — услуга визита, столбец — услуга следующего визита. "
+                f"Например: после «{a}» в {share:.0%} случаев следующий визит — «{b}».")
+    return None
+
+
+@st.cache_data(ttl=86400, show_spinner="Строим графики…")  # расчёт по всей базе — несколько секунд; после загрузки xls кэш сбрасывается
 def charts():
     return get("/charts")
 
@@ -98,8 +116,11 @@ for key, fig in data.items():
     if line:
         st.markdown(f"**{line}**")
     notes = fig["layout"].pop("annotations", [])
-    st.plotly_chart(themed(fig), use_container_width=True)
+    st.plotly_chart(themed(fig), use_container_width=True, config={"displayModeBar": False})
     for note in notes:
         st.caption(NOTES.get(note["text"], note["text"]))
     if key in EXTRA:
         st.caption(EXTRA[key])
+    tip = how_to_read(key, fig)
+    if tip:
+        st.caption(tip)

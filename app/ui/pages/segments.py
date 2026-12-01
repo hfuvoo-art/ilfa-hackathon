@@ -37,9 +37,10 @@ c1.altair_chart(bars("patients", "Пациентов"), use_container_width=True
 c2.subheader("Выручка сегмента, млн ₽")
 c2.altair_chart(bars("revenue_mln", "Млн ₽"), use_container_width=True)
 
+st.html('<div class="ilfa-mobile-only" style="font-size:.85rem;opacity:.7">Таблицу можно листать вбок, название сегмента остаётся на месте.</div>')
 money = {"format": "localized"}  # разделители тысяч по языку браузера
 st.dataframe(df.drop(columns="revenue_mln").round(0), hide_index=True, use_container_width=True, column_config={
-    "segment": "Сегмент",
+    "segment": st.column_config.TextColumn("Сегмент", pinned=True),
     "patients": "Пациентов",
     "revenue": st.column_config.NumberColumn("Выручка, ₽", **money),
     "avg_check": st.column_config.NumberColumn("Средний чек, ₽", **money),

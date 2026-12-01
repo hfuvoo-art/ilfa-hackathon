@@ -32,16 +32,24 @@ if not rows:
     st.stop()
 
 # Итог по списку: сколько звонков, сколько это может принести и сколько уже обзвонено
-done = sum(1 for r in rows if r.get("last_result"))
+# «Перезвонить» — звонок не завершён, в «обзвонено» не считаем
+done = sum(1 for r in rows if r.get("last_result") and r["last_result"] != "call_back")
 m = st.columns(3)
 m[0].metric("Звонков в списке", len(rows), border=True)
 m[1].metric("Ожидаемая выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True)
-m[2].metric("Уже обзвонено", f"{done} из {len(rows)}", border=True)
+m[2].metric("Уже обзвонено", f"{done} из {len(rows)}", border=True,
+            help="Считаются «Записался», «Не дозвонились», «Отказ», «Сообщение отправлено». «Перезвонить» не считается.")
 st.caption("Ожидаемая выручка звонка = средний чек пациента по услуге повода (если он её у нас не оплачивал — средний по клинике) "
            "× вероятность, что пациент запишется. "
            "Порядок: выше те, у кого больше ожидаемая выручка и срочнее повод. Одинаковых поводов подряд не больше трёх.")
 
-for place, r in enumerate(rows, 1):
+# Карточек много, поэтому показываем по 10 с кнопкой «Показать ещё». При смене фильтров снова 10.
+filters = (segment, trigger, doctor, limit)
+if st.session_state.get("calls_filters") != filters:
+    st.session_state["calls_filters"], st.session_state["calls_shown"] = filters, 10
+shown = st.session_state["calls_shown"]
+
+for place, r in enumerate(rows[:shown], 1):
     with st.container(border=True):
         left, right = st.columns([3, 2])
         with left:
@@ -69,3 +77,9 @@ for place, r in enumerate(rows, 1):
             if b2.button("Карточка", key=f"card_{r['offer_id']}"):
                 st.session_state["patient_id"] = r["patient_id"]
                 st.switch_page("pages/patient.py")
+
+if len(rows) > shown:
+    st.caption(f"Показано {shown} из {len(rows)}.")
+    if st.button(f"Показать ещё {min(10, len(rows) - shown)}"):
+        st.session_state["calls_shown"] = shown + 10
+        st.rerun()
