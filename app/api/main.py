@@ -42,6 +42,22 @@ def doctor_ids() -> dict[str, str]:
     return {name: f"Врач № {i}" for i, name in enumerate(names, 1)}
 
 
+# ФИО вида «Османова Ф.И. кмн» в названиях услуг и комментариях: пациенты в выгрузке обезличены, а врачи и упомянутые люди — нет
+# Вторая часть — одна фамилия в скобках: «(Османов)», «(Османова )»; страны вроде «(Корея)» под неё не попадают
+DOCTOR_IN_TEXT = re.compile(r"\s*\(?\b[А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.\s?[А-ЯЁ]\.(\s*кмн)?\)?"
+                            r"|\s*\(\s*[А-ЯЁ][а-яё]+(ов|ова|ев|ева|ин|ина)\s*\)")
+
+
+def hide_doctor(text: str) -> str:
+    """В скобках (название услуги) ФИО убираем целиком, в тексте комментария — заменяем на «[ФИО]»."""
+    def repl(m: re.Match) -> str:
+        found = m.group()
+        if found.lstrip().startswith("("):
+            return ""
+        return " [ФИО]" + (")" if found.endswith(")") else "")
+    return DOCTOR_IN_TEXT.sub(repl, text)
+
+
 def records(df: pd.DataFrame) -> list[dict]:
     """DataFrame → JSON-совместимый список словарей (NaN → None, даты → ISO, ФИО врачей → «Врач № N»)."""
     out = []
@@ -51,6 +67,8 @@ def records(df: pd.DataFrame) -> list[dict]:
         for k, v in row.items():
             if k in DOCTOR_COLUMNS and isinstance(v, str):
                 v = doctors.get(v, v)
+            elif isinstance(v, str):
+                v = hide_doctor(v)
             if isinstance(v, float) and math.isnan(v):
                 v = None
             elif isinstance(v, pd.Timestamp) and v == v.normalize():
@@ -269,7 +287,9 @@ def charts():
     """Восемь графиков аналитики (Plotly JSON). Только на реальной базе."""
     if repo.source() != "db":
         return {}
-    return {name: json.loads(fig.to_json()) for name, fig in build_charts(repo.engine()).items()}
+    # to_json экранирует кириллицу (\uXXXX), поэтому ФИО ищем в тексте с обычными буквами
+    return {name: json.loads(hide_doctor(json.dumps(json.loads(fig.to_json()), ensure_ascii=False)))
+            for name, fig in build_charts(repo.engine()).items()}
 
 
 @app.get("/meta")

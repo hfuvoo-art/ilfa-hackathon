@@ -61,7 +61,7 @@ class TemplatesTests(unittest.TestCase):
         from datetime import date
         a = render_template("hygiene_due", "care", event_date=date(2026, 2, 7))
         b = render_template("hygiene_due", "care", event_date=date(2026, 3, 1))
-        self.assertIn("Последняя гигиена — 07.02.2026.", a)
+        self.assertIn("Предыдущая была 07.02.2026.", a)
         self.assertNotEqual(a, b)
         for code, spec in CONFIG["triggers"].items():
             for tone in TONES:
@@ -104,11 +104,36 @@ class TemplatesTests(unittest.TestCase):
             self.assertLessEqual(text.count("результат"), 1, (code, tone))
             self.assertLessEqual(text.casefold().count("лечени"), 1, (code, tone))
             self.assertLessEqual(text.casefold().count("врач"), 1, (code, tone))
+            self.assertLessEqual(text.casefold().count("гигиен"), 1, (code, tone))
 
     def test_official_style_no_colloquialisms(self):
         for code, tone, text in every_variant():
             self.assertNotRegex(text, r"недолг|не больно|небольно|Запишем\?|виделись|будет рад|«Ильфы»", (code, tone))
             self.assertIn("клиника «Ильфа»", text.replace("Клиника", "клиника"), (code, tone))
+
+    def test_every_template_passes_the_same_check_as_the_model(self):
+        # Постоянная проверка: шаблоны проходят ту же автопроверку, что и ответы нейросети.
+        # Раньше это проверялось только скриптом, и добавленная в текст дата незаметно её сломала.
+        from datetime import date
+
+        from offers.llm import check_text
+        event = date(2026, 2, 6)
+        history = ["Гигиена", "Терапия", "Имплантация", "Ортодонтия", "Хирургия", "Детская"]
+        for code, spec in CONFIG["triggers"].items():
+            reasons = [spec[k] for k in ("reason", "reason_school", "reason_vacation") if k in spec]
+            for raw in reasons:
+                reason = raw.format(date="06.02.2026", days="235 дней", services="гигиена")
+                for tone in TONES:
+                    for child in (False, True):
+                        text = render_template(code, tone, reason, child, event if "{date}" in raw else None)
+                        self.assertTrue(check_text(text, history, code, child, tone, reason), (code, tone, child, text))
+
+    def test_date_must_come_from_reason(self):
+        from offers.llm import check_text
+        text = "{name}, здравствуйте! Это клиника «Ильфа». Предыдущая была 06.02.2026. Подберём удобное время?"
+        self.assertTrue(check_text(text, ["Гигиена"], "hygiene_due", reason="Последняя гигиена 06.02.2026"))
+        self.assertFalse(check_text(text, ["Гигиена"], "hygiene_due", reason="Последняя гигиена 07.02.2026"))
+        self.assertFalse(check_text(text, ["Гигиена"], "hygiene_due"))  # повода нет — дата выдумана
 
     def test_tones_differ(self):
         texts = {tone: render_template("hygiene_due", tone) for tone in TONES}
