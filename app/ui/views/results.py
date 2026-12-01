@@ -32,7 +32,7 @@ done = last[last["result"] != "call_back"]
 booked = int((last["result"] == "booked").sum())
 
 m = st.columns(4)
-m[0].metric("Обзвонено пациентов", f"{len(done)} из {in_queue}", border=True,
+m[0].metric("Обзвонено", f"{len(done)} из {in_queue}", border=True,
             help="«Перезвонить» не считается: звонок не завершён")
 m[1].metric("Записались", booked, border=True)
 m[2].metric("Доля записей", f"{booked / len(done):.0%}" if len(done) else "—", border=True,
