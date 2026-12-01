@@ -192,3 +192,46 @@ class TriggerRulesTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ExpectedValueTests(unittest.TestCase):
+    """Ожидаемая выручка считается по чекам самого пациента, а не одна на весь повод."""
+
+    def setUp(self):
+        # три пациента с гигиеной год назад: чеки 2 000, 8 000 и пациент без оплаты гигиены
+        visits = pd.DataFrame([
+            {"visit_id": 1, "patient_id": "cheap", "visit_date": ago(365)},
+            {"visit_id": 2, "patient_id": "rich", "visit_date": ago(365)},
+            {"visit_id": 3, "patient_id": "free", "visit_date": ago(365)},
+        ])
+        items = pd.DataFrame([
+            (1, "Профессиональная гигиена полости рта", "Гигиена", 2000.0),
+            (2, "Профессиональная гигиена полости рта", "Гигиена", 8000.0),
+            (3, "Профессиональная гигиена полости рта", "Гигиена", 0.0),
+        ], columns=["visit_id", "service_name", "category", "sum"])
+        self.items = prepare_items(visits, items, SERVICES)
+        self.patients = {pid: {"patient_id": pid, "last_visit": ago(365), "n_visits": 1, "n_paid_visits": 1,
+                               "revenue": 0.0, "avg_check": 0.0, "is_child": False}
+                         for pid in ("cheap", "rich", "free")}
+        self.ctx = build_context(pd.DataFrame(self.patients.values()), self.items, as_of=AS_OF)
+
+    def hygiene(self, pid):
+        found = find_triggers(self.patients[pid], self.items[self.items.patient_id == pid], self.ctx)
+        return next(t for t in found if t.code == "hygiene_due")
+
+    def test_own_check_makes_values_differ(self):
+        p = self.ctx.config["triggers"]["hygiene_due"]["p_response"]
+        self.assertAlmostEqual(self.hygiene("cheap").expected_value, 2000.0 * p)
+        self.assertAlmostEqual(self.hygiene("rich").expected_value, 8000.0 * p)
+
+    def test_no_paid_visit_in_category_uses_clinic_average(self):
+        p = self.ctx.config["triggers"]["hygiene_due"]["p_response"]
+        self.assertAlmostEqual(self.hygiene("free").expected_value, self.ctx.avg_check["Гигиена"] * p)
+
+    def test_own_check_is_capped(self):
+        self.ctx.avg_check["Гигиена"] = 1000.0  # потолок — три средних по клинике
+        p = self.ctx.config["triggers"]["hygiene_due"]["p_response"]
+        self.assertAlmostEqual(self.hygiene("rich").expected_value, 3000.0 * p)
+
+    def test_event_date_kept_for_text(self):
+        self.assertEqual(self.hygiene("cheap").event_date, AS_OF - timedelta(days=365))
