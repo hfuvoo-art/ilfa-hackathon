@@ -1,14 +1,26 @@
+import pandas as pd
 import streamlit as st
 
 from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, get, header, post, rub
 
 header("Кому позвонить сегодня", "Пациенты с поводом для контакта: сверху те, кому стоит позвонить в первую очередь.")
 
-meta = get("/meta")
+# Фильтры связаны: в каждом списке только то, что есть в очереди при уже выбранных фильтрах, с числом пациентов.
+queue = pd.DataFrame(get("/meta")["queue"], columns=["doctor", "segment", "trigger", "n"])
+
+
+def pick(col, label, column, data, names=None):
+    counts = data.groupby(column)["n"].sum().sort_values(ascending=False)
+    choice = col.selectbox(label, ["Все"] + list(counts.index),
+                           format_func=lambda v: f"Все ({data['n'].sum()})" if v == "Все"
+                           else f"{(names or {}).get(v, v)} ({counts[v]})")
+    return choice, (data if choice == "Все" else data[data[column] == choice])
+
+
 c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
-segment = c1.selectbox("Сегмент", ["Все"] + meta["segments"])
-trigger = c2.selectbox("Повод", ["Все"] + meta["triggers"], format_func=lambda t: TRIGGERS.get(t, t))
-doctor = c3.selectbox("Врач", ["Все"] + meta["doctors"])
+doctor, queue = pick(c1, "Врач", "doctor", queue)
+trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS)
+segment, queue = pick(c3, "Сегмент", "segment", queue)
 limit = c4.number_input("Сколько", 5, 500, 30, step=5)
 
 rows = get("/calls", segment=segment, trigger=trigger, doctor=doctor, limit=limit)
