@@ -227,4 +227,16 @@ def meta():
         "segments": sorted(p["segment"].dropna().unique()) if "segment" in p else [],
         "triggers": sorted(o["trigger"].dropna().unique()) if len(o) else [],
         "doctors": sorted(p["main_doctor"].dropna().unique()) if "main_doctor" in p else [],
+        "queue": queue_counts(o, p),
     }
+
+
+def queue_counts(o, p) -> list[dict]:
+    """Сколько пациентов в очереди на каждое сочетание врач × сегмент × повод — для связанных фильтров."""
+    if o.empty:
+        return []
+    o = o.sort_values("priority", ascending=False).drop_duplicates("patient_id")  # как в /calls
+    cols = [c for c in ("patient_id", "main_doctor", "segment") if c in p]
+    q = o[["patient_id", "trigger"]].merge(p[cols], on="patient_id", how="left")
+    q = q.rename(columns={"main_doctor": "doctor"}).reindex(columns=["doctor", "segment", "trigger"])
+    return records(q.groupby(["doctor", "segment", "trigger"], dropna=False).size().reset_index(name="n"))
