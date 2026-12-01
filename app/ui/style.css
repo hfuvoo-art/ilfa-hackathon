@@ -177,6 +177,20 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 
 /* Прелоадер: контур зуба рисуется линией, потом экран уезжает вверх (анимацию запускает motion.js) */
+/* Кольцо за курсором (motion.js ставит координату, догоняет его CSS-переход на видеокарте).
+   Над кнопками и ссылками кольцо больше и с заливкой, над полями ввода прячется */
+.ilfa-ring {
+  position: fixed; left: 0; top: 0; z-index: 1000003; width: 30px; height: 30px; margin: -15px 0 0 -15px;
+  pointer-events: none; opacity: 0; will-change: transform;
+  transition: transform .15s var(--m-ease), opacity .25s;
+}
+.ilfa-ring-on .ilfa-ring { opacity: 1; }
+.ilfa-ring::after {
+  content: ""; position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid rgba(23, 33, 45, 0.35);
+  transition: scale .3s var(--m-ease), background .3s, border-color .3s, opacity .2s;
+}
+.ilfa-ring[data-mode="link"]::after { scale: 1.6; background: rgba(168, 199, 232, 0.28); border-color: rgba(127, 166, 207, 0.6); }
+.ilfa-ring[data-mode="text"]::after { scale: .4; opacity: 0; }
 /* Слои поверх всего: у боковой панели Streamlit z-index 999991 */
 .ilfa-preloader { position: fixed; inset: 0; z-index: 1000001; display: grid; place-items: center; background: #F7F8FA; }
 .ilfa-preloader path { fill: none; stroke: #17212D; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }

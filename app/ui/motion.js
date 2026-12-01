@@ -21,6 +21,7 @@
     pressScale: 0.97,       // масштаб кнопки при нажатии
     pageCover: 0.35,        // с, плашка заезжает снизу при переходе между страницами
     pageUncover: 0.45,      // с, плашка уезжает вверх
+    // задержка кольца за курсором задаётся в style.css: transition у .ilfa-ring (сейчас 0,15 с)
     toothTilt: 12,          // градусов, наклон большого зуба за мышью на экране входа
     toothJump: 34,          // px, высота прыжка зуба по нажатию
     toothJumpTime: 0.8,     // с, длительность прыжка
@@ -221,5 +222,24 @@
         .then(() => cover.remove());
     }, true);
 
+
+    // ---- Кольцо за курсором (только компьютер). Системный курсор остаётся, поэтому сам курсор не отстаёт.
+    // Скрипт только ставит координату, плавное догоняние делает CSS-переход на видеокарте.
+    // Режим (над кнопкой, над текстом) меняем по pointerover: он срабатывает при входе в элемент, а не на каждое движение ----
+    if (!desktop) return;
+    const ring = doc.createElement('div');
+    ring.className = 'ilfa-ring';
+    doc.body.appendChild(ring);
+    doc.addEventListener('pointermove', (e) => {
+      ring.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      root.classList.add('ilfa-ring-on');
+    }, { passive: true });
+    doc.addEventListener('pointerover', (e) => {
+      const t = e.target;
+      ring.dataset.mode = t.closest('a, button, [role="button"], [role="option"], [role="tab"], [data-baseweb="select"], label, .ilfa-tooth')
+        ? 'link'
+        : t.closest('input, textarea') ? 'text' : '';
+    }, { passive: true });
+    doc.addEventListener('mouseout', (e) => { if (!e.relatedTarget) root.classList.remove('ilfa-ring-on'); });
   }
 })();
