@@ -4,7 +4,8 @@ from datetime import date, timedelta
 
 import pandas as pd
 
-from offers.rules import Trigger, build_context, days_word, find_triggers, load_config, prepare_items, select_for_queue
+from offers.rules import (Trigger, build_context, days_word, find_triggers, is_child_patient, load_config,
+                          prepare_items, select_for_queue)
 
 AS_OF = date(2026, 9, 30)
 
@@ -67,6 +68,13 @@ class TriggerRulesTests(unittest.TestCase):
                      ("2026-03-10", ["Профессиональная гигиена полости рта"])])
         self.assertIn("hygiene_due", codes)
         self.assertIn("hygiene_only", codes)
+
+    def test_hygiene_only_waits_after_recent_visit(self):
+        # была на гигиене сегодня или неделю назад — не пишем сразу; через 30 дней — можно
+        hyg = "Профессиональная гигиена полости рта"
+        self.assertNotIn("hygiene_only", run([(ago(0), [hyg])]))
+        self.assertNotIn("hygiene_only", run([(ago(29), [hyg])]))
+        self.assertIn("hygiene_only", run([(ago(30), [hyg])]))
 
     def test_hygiene_plus_treatment_is_not_hygiene_only(self):
         codes = run([("2026-09-10", ["Профессиональная гигиена полости рта", "Лечение кариеса"])])
@@ -136,6 +144,45 @@ class TriggerRulesTests(unittest.TestCase):
         self.assertEqual(select_for_queue([tr("child_checkup"), tr("unfinished_ortho")], config).code,
                          "child_checkup")
         self.assertIsNone(select_for_queue([], config))
+
+    def test_implant_reason_names_the_service(self):
+        found = run([(ago(200), ["Установка имплантата"]), (ago(10), ["Лечение кариеса"])], full=True)
+        implant = [t for t in found if t.code == "unfinished_implant"][0]
+        self.assertIn("Последний визит по имплантации", implant.reason)  # не «последний этап» — звучит как «финальный»
+        self.assertIn("(Установка имплантата), коронки на имплантат пока нет, прошло 200 дней", implant.reason)
+        self.assertNotIn("гарантия на результат", implant.offer)
+
+    def test_doctor_name_removed_from_service(self):
+        from offers.rules import _DOCTOR_NAME
+        self.assertEqual(_DOCTOR_NAME.sub("", "Плановое посещение врача ортодонта(Османова Ф.И. кмн)").strip(),
+                         "Плановое посещение врача ортодонта")
+        self.assertEqual(_DOCTOR_NAME.sub("", "Установка имплантата \"Dentium\" (Корея)"), "Установка имплантата \"Dentium\" (Корея)")
+
+    def test_child_detection(self):
+        def items(*rows):
+            return pd.DataFrame(rows, columns=["service_name", "category"])
+        # детская гигиена лежит в «Гигиена», но это ребёнок
+        self.assertTrue(is_child_patient(items(
+            ("Профессиональная гигиена полости рта \"сменный\" прикус с 6 до 12 лет", "Гигиена"))))
+        self.assertTrue(is_child_patient(items(
+            ("Профессиональная гигиена полости рта \"временный\" прикус до 6 лет", "Гигиена"))))
+        self.assertTrue(is_child_patient(items(("Лечение кариеса молочного зуба", "Детская"))))
+        # купил детскую щётку — ещё не ребёнок; подростковая гигиена «с 12 лет» — не ребёнок
+        self.assertFalse(is_child_patient(items(("Детская зубная щетка Revyline Baby S3900", "Детская"))))
+        self.assertFalse(is_child_patient(items(
+            ("Профессиональная гигиена полости рта \"постоянный\" прикус с 12 лет", "Гигиена"))))
+        self.assertFalse(is_child_patient(items()))
+
+    def test_reason_hides_other_category(self):
+        from offers.rules import _visit_services
+        items = pd.DataFrame({"category": ["Терапия", "Прочее", "Диагностика"], "sum": [100.0, 500.0, 50.0]})
+        self.assertEqual(_visit_services(items), "терапия, диагностика")
+        self.assertEqual(_visit_services(items[items.category == "Прочее"]), "прочее")
+
+    def test_single_visit_without_services_reason(self):
+        found = run([(ago(120), [])], full=True)
+        lost = [t for t in found if t.code == "lost_after_first"][0]
+        self.assertIn("(в карточке нет услуг)", lost.reason)
 
     def test_days_word(self):
         self.assertEqual([days_word(n) for n in (1, 2, 5, 11, 12, 21, 22, 111, 148, 202)],

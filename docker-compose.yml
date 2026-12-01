@@ -6,6 +6,7 @@ services:
   api:
     build: .
     command: uvicorn app.api.main:app --host 0.0.0.0 --port 8000
+    restart: unless-stopped
     environment:
       DATABASE_URL: sqlite:////app/data/ilfa.db
       LLM_API_KEY: ${LLM_API_KEY:-}
@@ -17,6 +18,7 @@ services:
   ui:
     build: .
     command: streamlit run app/ui/Home.py --server.address 0.0.0.0 --server.port 8501
+    restart: unless-stopped
     environment:
       API_URL: http://api:8000
       APP_PASSWORD: ${APP_PASSWORD:-}
@@ -24,6 +26,23 @@ services:
       - "8501:8501"
     depends_on:
       - api
+
+  # Публичный стенд: HTTPS перед интерфейсом (см. Caddyfile). Локально не нужен, запуск на сервере:
+  # SITE_ADDRESS=<ip>.sslip.io в .env, затем docker compose --profile stand up -d
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data  # сертификаты переживают перезапуск
+    depends_on:
+      - ui
+    profiles: ["stand"]
 
   # Построить базу из data/raw/anonymized: docker compose run --rm etl
   etl:
@@ -34,3 +53,6 @@ services:
     volumes:
       - ./data:/app/data
     profiles: ["tools"]
+
+volumes:
+  caddy_data:

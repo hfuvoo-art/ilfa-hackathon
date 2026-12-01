@@ -1,22 +1,43 @@
+import pandas as pd
 import streamlit as st
 
 from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, get, header, post, rub
 
 header("Кому позвонить сегодня", "Пациенты с поводом для контакта: сверху те, кому стоит позвонить в первую очередь.")
 
-meta = get("/meta")
+# Фильтры связаны: в каждом списке только то, что есть в очереди при уже выбранных фильтрах, с числом пациентов.
+queue = queue_all = pd.DataFrame(get("/meta")["queue"], columns=["doctor", "segment", "trigger", "n"])
+
+
+def pick(col, label, column, data, names=None):
+    counts = data.groupby(column)["n"].sum().sort_values(ascending=False)
+    choice = col.selectbox(label, ["Все"] + list(counts.index),
+                           format_func=lambda v: f"Все ({data['n'].sum()})" if v == "Все"
+                           else f"{(names or {}).get(v, v)} ({counts[v]})")
+    return choice, (data if choice == "Все" else data[data[column] == choice])
+
+
 c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
-segment = c1.selectbox("Сегмент", ["Все"] + meta["segments"])
-trigger = c2.selectbox("Повод", ["Все"] + meta["triggers"], format_func=lambda t: TRIGGERS.get(t, t))
-doctor = c3.selectbox("Врач", ["Все"] + meta["doctors"])
+doctor, queue = pick(c1, "Врач", "doctor", queue)
+trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS)
+segment, queue = pick(c3, "Сегмент", "segment", queue)
 limit = c4.number_input("Сколько", 5, 500, 30, step=5)
+total = get("/stats")["patients"]
+st.caption(f"С поводом для контакта {int(queue_all['n'].sum()):,} пациентов из {total:,} в базе. ".replace(",", "\u00a0")
+           + "Первая метка у пациента — его сегмент, вторая — повод для звонка.")
 
 rows = get("/calls", segment=segment, trigger=trigger, doctor=doctor, limit=limit)
 if not rows:
     st.info("Нет пациентов с поводом для контакта по этим фильтрам.")
     st.stop()
 
-st.caption(f"Найдено: {len(rows)}")
+# Итог по списку: сколько звонков, сколько это может принести и сколько уже обзвонено
+done = sum(1 for r in rows if r.get("last_result"))
+m = st.columns(3)
+m[0].metric("Звонков в списке", len(rows), border=True)
+m[1].metric("Ожидаемая выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True)
+m[2].metric("Уже обзвонено", f"{done} из {len(rows)}", border=True)
+st.caption("Порядок: выше те, у кого больше ожидаемая выручка и срочнее повод. Одинаковых поводов подряд не больше трёх.")
 
 for place, r in enumerate(rows, 1):
     with st.container(border=True):
@@ -26,17 +47,19 @@ for place, r in enumerate(rows, 1):
             st.markdown(f":green-badge[{r.get('segment') or 'Без сегмента'}] "
                         f":red-badge[{TRIGGERS.get(r['trigger'], r['trigger'])}]")
             st.markdown(f"**Повод:** {r['reason']}  \n**Предложение:** {r['offer']}")
-            st.caption(f"№ {place} в очереди · Ожидаемая выручка ≈ {rub(round(r['expected_value'], -2))} · "
+            st.caption(f"№ {place} в очереди · Почему здесь: ожидаемая выручка по такому поводу "
+                       f"≈ {rub(round(r['expected_value'], -2))}, пациент уже принёс клинике {rub(r.get('revenue'))} · "
                        f"Тон: {TONES.get(r['tone'], r['tone'])} · Канал: {CHANNELS.get(r['channel'], r['channel'])} · "
-                       f"Последний визит: {r.get('days_since_last', '—')} дн. назад")
+                       f"Последний визит в клинику: {r.get('days_since_last', '—')} дн. назад")
             st.code(r["text"], language=None, wrap_lines=True)  # у st.code есть кнопка «скопировать»
         with right:
             if r.get("last_result"):
                 st.success(f"Последний результат: {RESULTS.get(r['last_result'], r['last_result'])}")
-            res = st.selectbox("Результат", list(RESULTS), format_func=RESULTS.get, key=f"res_{r['offer_id']}")
+            res = st.selectbox("Результат", list(RESULTS), format_func=RESULTS.get, index=None,
+                               placeholder="Не выбрано", key=f"res_{r['offer_id']}")
             note = st.text_input("Комментарий", key=f"note_{r['offer_id']}")
             b1, b2 = st.columns(2)
-            if b1.button("Сохранить", key=f"save_{r['offer_id']}", type="primary"):
+            if b1.button("Сохранить", key=f"save_{r['offer_id']}", type="primary", disabled=res is None):
                 resp = post("/contacts", json={"patient_id": r["patient_id"], "offer_id": r["offer_id"],
                                                "result": res, "note": note})
                 st.toast("Сохранено" if resp.ok else f"Ошибка: {resp.text}")
