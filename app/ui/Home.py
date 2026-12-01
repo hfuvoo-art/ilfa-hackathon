@@ -92,7 +92,7 @@ if PASSWORD and not st.session_state.get("authed"):
     # Те же адреса, что у страниц приложения, ведут на вход: прямая ссылка без входа показывает экран входа
     # (а не «Page not found»), а после входа открывается та страница, на которую вела ссылка
     pages = [st.Page(login, title="Вход", icon=":material/lock:", default=True)] + [
-        st.Page(login, title="Вход", url_path=p) for p in ("calls", "patient", "segments", "analytics", "upload")
+        st.Page(login, title="Вход", url_path=p) for p in ("calls", "results", "patient", "segments", "analytics", "plan", "about", "upload")
     ]
     position = "hidden"
 else:
@@ -101,13 +101,18 @@ else:
         "Работа с пациентами": [
             st.Page("views/calls.py", title="Кому позвонить сегодня", icon=":material/call:", default=True),
             st.Page("views/patient.py", title="Карточка пациента", icon=":material/person:"),
+            st.Page("views/results.py", title="Итоги обзвона", icon=":material/task_alt:"),
         ],
         "Аналитика": [
             st.Page("views/segments.py", title="Сегменты", icon=":material/groups:"),
             st.Page("views/analytics.py", title="Графики и выводы", icon=":material/monitoring:"),
+            st.Page("views/plan.py", title="План обзвона", icon=":material/event_note:"),
         ],
         "Данные": [
             st.Page("views/upload.py", title="Загрузка визитов", icon=":material/upload_file:"),
+        ],
+        "Помощь": [
+            st.Page("views/about.py", title="Справка", icon=":material/help:"),
         ],
     }
 st.navigation(pages, position=position).run()

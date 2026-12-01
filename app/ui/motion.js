@@ -13,14 +13,14 @@
     ease: [0.22, 1, 0.36, 1],                               // главная кривая: быстрый старт, мягкое торможение
     spring: { type: 'spring', stiffness: 260, damping: 24 }, // пружина для появления и подъёма карточек
     bouncy: { type: 'spring', stiffness: 420, damping: 14 }, // упругая пружина: кнопка возвращается на место
-    preloaderDraw: 0.9,     // с, зуб рисуется линией
-    preloaderCurtain: 0.6,  // с, экран уезжает вверх, как штора
+    preloaderDraw: 0.7,     // с, зуб рисуется линией
+    preloaderCurtain: 0.45,  // с, экран уезжает вверх, как штора
     revealRise: 40,         // px, на сколько выезжают карточки снизу
-    revealStagger: 0.08,    // с, задержка между карточками в «волне»
-    counterTime: 1.5,       // с, «накрутка» чисел в метриках
+    revealStagger: 0.04,    // с, задержка между карточками в «волне»
+    counterTime: 0.9,       // с, «накрутка» чисел в метриках
     pressScale: 0.97,       // масштаб кнопки при нажатии
-    pageCover: 0.35,        // с, плашка заезжает снизу при переходе между страницами
-    pageUncover: 0.45,      // с, плашка уезжает вверх
+    pageCover: 0.2,         // с, плашка заезжает снизу при переходе между страницами
+    pageUncover: 0.3,       // с, плашка уезжает вверх
     // задержка кольца за курсором задаётся в style.css: transition у .ilfa-ring (сейчас 0,15 с)
     toothTilt: 12,          // градусов, наклон большого зуба за мышью на экране входа
     toothJump: 34,          // px, высота прыжка зуба по нажатию
@@ -69,7 +69,7 @@
   const doc = window.parent && window.parent !== window ? window.parent.document : document;
   const root = doc.documentElement;
 
-  // ---- Прелоадер (один раз за сессию, 1,5 с): контур зуба рисуется линией, затем экран уезжает вверх ----
+  // ---- Прелоадер (один раз за сессию, 1,15 с): контур зуба рисуется линией, затем экран уезжает вверх ----
   // Делаем его до загрузки библиотеки (на встроенном Web Animations API), чтобы он появился сразу
   if (!sessionStorage.getItem('ilfaPreloaded')) {
     sessionStorage.setItem('ilfaPreloaded', '1');
@@ -290,7 +290,9 @@
     // Режим (над кнопкой, над текстом) меняем по pointerover: он срабатывает при входе в элемент, а не на каждое движение ----
     // В Safari кольцо выключено: там оно улетало в сторону, а проверить Safari в нашей среде нечем (только Chrome)
     const safari = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
-    if (!desktop || safari) return;
+    // Выключено перед защитой: на проекторе и тачпаде кольцо отвлекает. Включить — CURSOR_RING = true
+    const CURSOR_RING = false;
+    if (!CURSOR_RING || !desktop || safari) return;
     const ring = doc.createElement('div');
     ring.className = 'ilfa-ring';
     doc.body.appendChild(ring);

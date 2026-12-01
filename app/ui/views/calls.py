@@ -9,9 +9,13 @@ header("Кому позвонить сегодня", "Пациенты с пов
 queue = queue_all = pd.DataFrame(get("/meta")["queue"], columns=["doctor", "segment", "trigger", "n"])
 
 
-def pick(col, label, column, data, names=None):
+def pick(col, label, column, data, names=None, key=None):
     counts = data.groupby(column)["n"].sum().sort_values(ascending=False)
-    choice = col.selectbox(label, ["Все"] + list(counts.index),
+    options = ["Все"] + list(counts.index)
+    # Повод может прийти с экрана «Как это работает» (кнопка «Показать в очереди»); если его нет в списке — сброс
+    if key and st.session_state.get(key, "Все") not in options:
+        st.session_state.pop(key)
+    choice = col.selectbox(label, options, key=key,
                            format_func=lambda v: f"Все ({data['n'].sum()})" if v == "Все"
                            else f"{(names or {}).get(v, v)} ({counts[v]})")
     return choice, (data if choice == "Все" else data[data[column] == choice])
@@ -19,7 +23,7 @@ def pick(col, label, column, data, names=None):
 
 c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
 doctor, queue = pick(c1, "Врач", "doctor", queue)
-trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS)
+trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS, key="calls_trigger")
 segment, queue = pick(c3, "Сегмент", "segment", queue)
 limit = c4.number_input("Сколько", 5, 500, 30, step=5)
 total = get("/stats")["patients"]
@@ -36,7 +40,7 @@ if not rows:
 done = sum(1 for r in rows if r.get("last_result") and r["last_result"] != "call_back")
 m = st.columns(3)
 m[0].metric("Звонков", len(rows), border=True)
-m[1].metric("Выручка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
+m[1].metric("Ожидаемая выручка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
 m[2].metric("Обзвонено", f"{done} из {len(rows)}", border=True,
             help="Считаются «Записался», «Не дозвонились», «Отказ», «Сообщение отправлено». «Перезвонить» не считается.")
 st.caption("Ожидаемая выручка звонка = средний чек пациента по услуге повода (если он её у нас не оплачивал — средний по клинике) "
@@ -65,16 +69,19 @@ for place, r in enumerate(rows[:shown], 1):
         with right:
             if r.get("last_result"):
                 st.success(f"Последний результат: {RESULTS.get(r['last_result'], r['last_result'])}")
-            res = st.selectbox("Результат", list(RESULTS), format_func=RESULTS.get, index=None,
-                               placeholder="Не выбрано", key=f"res_{r['offer_id']}")
-            note = st.text_input("Комментарий", key=f"note_{r['offer_id']}")
-            b1, b2 = st.columns(2)
-            if b1.button("Сохранить", key=f"save_{r['offer_id']}", type="primary", disabled=res is None):
-                resp = post("/contacts", json={"patient_id": r["patient_id"], "offer_id": r["offer_id"],
-                                               "result": res, "note": note})
-                st.toast("Сохранено" if resp.ok else f"Ошибка: {resp.text}")
-                st.rerun()
-            if b2.button("Карточка", key=f"card_{r['offer_id']}"):
+            note = st.text_input("Комментарий к звонку", key=f"note_{r['offer_id']}", placeholder="Необязательно")
+            st.caption("Результат звонка — одним нажатием:")
+            # Кнопка сразу сохраняет результат в contacts; «Записался» — главная
+            b = st.columns(2)
+            for i, (code, label) in enumerate(RESULTS.items()):
+                if b[i % 2].button(label, key=f"res_{code}_{r['offer_id']}", use_container_width=True,
+                                   type="primary" if code == "booked" else "secondary"):
+                    resp = post("/contacts", json={"patient_id": r["patient_id"], "offer_id": r["offer_id"],
+                                                   "result": code, "note": note})
+                    st.toast(f"Сохранено: {label}" if resp.ok else f"Ошибка: {resp.text}")
+                    st.rerun()
+            b2 = b[len(RESULTS) % 2]
+            if b2.button("Карточка пациента", key=f"card_{r['offer_id']}", use_container_width=True):
                 st.session_state["patient_id"] = r["patient_id"]
                 st.switch_page("views/patient.py")
 
