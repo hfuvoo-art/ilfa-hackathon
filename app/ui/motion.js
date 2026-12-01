@@ -37,7 +37,7 @@
     'Expand sidebar': 'Развернуть меню', 'Copy to clipboard': 'Скопировать', 'Press Enter to submit form': 'Нажмите Enter, чтобы отправить',
     'Press Enter to apply': 'Нажмите Enter, чтобы применить', 'No results': 'Ничего не найдено', 'Sidebar': 'Меню', 'App pages': 'Разделы',
     'Link to heading': 'Ссылка на раздел', 'Upload': 'Выбрать файл', 'Browse files': 'Выбрать файл',
-    'Drag and drop files here': 'Перетащите файлы сюда',
+    'Drag and drop files here': 'Перетащите файлы сюда', 'Drag and drop a file here': 'Перетащите файл сюда',
   };
   const translate = (box) => {
     box.querySelectorAll('[aria-label],[title],[placeholder]').forEach((el) => {
