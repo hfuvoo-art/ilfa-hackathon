@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from functools import lru_cache
@@ -24,11 +25,47 @@ def engine():
     return create_engine(config.DATABASE_URL, future=True)
 
 
+# Кэш таблиц в памяти API. Раньше каждый запрос заново читал таблицы из базы (visit_items — 12 тыс. строк),
+# и каждый экран ждал этого чтения. Теперь таблица читается один раз и живёт в памяти, пока файл базы не изменился:
+# загрузка xls, пересчёт сегментов и поводов, перегенерация текста, отметка звонка меняют файл, и кэш сбрасывается сам.
+# Кэшируем только SQLite-файл: у другой базы нет файла, по которому видно изменения, она читается как раньше.
+_cache: dict = {"version": None, "tables": None, "frames": {}}
+
+
+def _version() -> tuple | None:
+    """Отметка изменения файла базы (и журнала -wal). None — кэшировать нельзя."""
+    url = engine().url
+    if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
+        return None
+    stamps = []
+    for suffix in ("", "-wal"):
+        try:
+            st = os.stat(url.database + suffix)
+            stamps.append((st.st_mtime_ns, st.st_size))
+        except OSError:
+            stamps.append(None)
+    return tuple(stamps)
+
+
+def _fresh() -> bool:
+    """Сбросить кэш, если база изменилась. True — кэшем можно пользоваться."""
+    v = _version()
+    if v is None or v != _cache["version"]:
+        _cache.update(version=v, tables=None, frames={})
+    return v is not None
+
+
 def _db_tables() -> set[str]:
+    cached = _fresh()
+    if cached and _cache["tables"] is not None:
+        return _cache["tables"]
     try:
-        return set(inspect(engine()).get_table_names())
+        names = set(inspect(engine()).get_table_names())
     except Exception:
         return set()
+    if cached:
+        _cache["tables"] = names
+    return names
 
 
 def source() -> str:
@@ -47,7 +84,13 @@ def table(name: str) -> pd.DataFrame:
         return _fixtures().get(name, pd.DataFrame()).copy()
     if name not in _db_tables():
         return pd.DataFrame()
-    return pd.read_sql_table(name, engine())
+    cached = _fresh()
+    df = _cache["frames"].get(name) if cached else None
+    if df is None:
+        df = pd.read_sql_table(name, engine())
+        if cached:
+            _cache["frames"][name] = df
+    return df.copy()  # копия: вызывающий код может менять таблицу, кэш от этого не портится
 
 
 # ---------- contacts: единственная таблица, которую пишет app ----------

@@ -40,10 +40,16 @@ TAGS = {
 GENDERS = {"F": "женский", "M": "мужской", "unknown": "не указан"}
 
 
-def get(path: str, **params):
-    params = {k: v for k, v in params.items() if v not in (None, "", "Все")}
+# Одно соединение с API на все запросы (keep-alive): не тратим время на новое подключение при каждом запросе
+_http = requests.Session()
+# Ответы, которые меняются только после загрузки xls: экран «Загрузка визитов» сбрасывает этот кэш (st.cache_data.clear()).
+# Очередь звонков, карточку пациента и контакты не кэшируем: они должны обновляться сразу после отметки звонка.
+CACHED = {"/stats", "/meta", "/segments", "/patients"}
+
+
+def _fetch(path: str, params: dict):
     try:
-        r = requests.get(f"{API_URL}{path}", params=params, timeout=30)
+        r = _http.get(f"{API_URL}{path}", params=params, timeout=30)
     except requests.ConnectionError:
         st.error(f"API недоступен по адресу {API_URL}. Запустите: make api")
         st.stop()
@@ -51,8 +57,20 @@ def get(path: str, **params):
     return r.json()
 
 
+@st.cache_data(ttl=600, show_spinner=False)
+def _fetch_cached(path: str, params: tuple):
+    return _fetch(path, dict(params))
+
+
+def get(path: str, **params):
+    params = {k: v for k, v in params.items() if v not in (None, "", "Все")}
+    if path in CACHED:
+        return _fetch_cached(path, tuple(sorted(params.items())))
+    return _fetch(path, params)
+
+
 def post(path: str, json=None, files=None):
-    r = requests.post(f"{API_URL}{path}", json=json, files=files, timeout=300)
+    r = _http.post(f"{API_URL}{path}", json=json, files=files, timeout=300)
     return r
 
 
