@@ -35,9 +35,9 @@ if not rows:
 # «Перезвонить» — звонок не завершён, в «обзвонено» не считаем
 done = sum(1 for r in rows if r.get("last_result") and r["last_result"] != "call_back")
 m = st.columns(3)
-m[0].metric("Звонков в списке", len(rows), border=True)
-m[1].metric("Ожидаемая выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True)
-m[2].metric("Уже обзвонено", f"{done} из {len(rows)}", border=True,
+m[0].metric("Звонков", len(rows), border=True)
+m[1].metric("Выручка списка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
+m[2].metric("Обзвонено", f"{done} из {len(rows)}", border=True,
             help="Считаются «Записался», «Не дозвонились», «Отказ», «Сообщение отправлено». «Перезвонить» не считается.")
 st.caption("Ожидаемая выручка звонка = средний чек пациента по услуге повода (если он её у нас не оплачивал — средний по клинике) "
            "× вероятность, что пациент запишется. "
