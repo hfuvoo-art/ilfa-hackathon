@@ -144,13 +144,16 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 .ilfa-reveal { opacity: 0; transform: translateY(var(--m-rise)); }
+.ilfa-reveal.ilfa-shown { transition: transform .35s var(--m-ease), box-shadow .35s var(--ease); }
+/* !important перебивает transform, который скрипт оставил в style после появления */
+.ilfa-reveal.ilfa-shown:hover { transform: translateY(var(--m-lift)) !important; }
 
 /* Заголовки страниц выезжают снизу на 40 px и проявляются */
 [data-testid="stMainBlockContainer"] h1 { animation: head-in var(--m-mid) var(--m-ease) both; }
 @keyframes head-in { from { opacity: 0; transform: translateY(var(--m-rise)); } }
 
 /* Кнопки: заливка расходится кругом из точки, где мышь вошла в кнопку (координаты ставит motion.js),
-   магнит и упругое нажатие делает скрипт на пружинах, поэтому CSS-переход здесь только у тени */
+   упругое нажатие делает скрипт на пружине, поэтому CSS-переход здесь только у тени и фона */
 .ilfa-btn { position: relative; overflow: hidden; isolation: isolate; transition: box-shadow .2s var(--ease), background .2s !important; }
 .ilfa-btn::before {
   content: ""; position: absolute; z-index: -1; left: var(--fx, 50%); top: var(--fy, 50%);
@@ -174,6 +177,7 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 @keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
 
 /* Прелоадер: контур зуба рисуется линией, потом экран уезжает вверх (анимацию запускает motion.js) */
+/* Слои поверх всего: у боковой панели Streamlit z-index 999991 */
 .ilfa-preloader { position: fixed; inset: 0; z-index: 1000001; display: grid; place-items: center; background: #F7F8FA; }
 .ilfa-preloader path { fill: none; stroke: #17212D; stroke-width: 3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; }
 
@@ -182,21 +186,6 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 .ilfa-progress { position: fixed; left: 0; top: 0; right: 0; height: 3px; z-index: 1000002; background: linear-gradient(90deg, #A8C7E8, #17212D); transform: scaleX(0); transform-origin: 0 50%; pointer-events: none; }
 .ilfa-cover { position: fixed; inset: 0; z-index: 1000000; background: #A8C7E8; transform: translateY(100%); pointer-events: none; }
 
-/* Свой курсор (только компьютер): точка и круг с отставанием. Над ссылками круг больше, над текстом — линия */
-.ilfa-cursor-on, .ilfa-cursor-on * { cursor: none !important; }
-/* Слои поверх всего: у боковой панели Streamlit z-index 999991, под ней курсор пропадал */
-.ilfa-cursor-dot, .ilfa-cursor-ring { position: fixed; left: 0; top: 0; z-index: 1000003; pointer-events: none; border-radius: 999px; opacity: 0; }
-.ilfa-cursor-live .ilfa-cursor-dot, .ilfa-cursor-live .ilfa-cursor-ring { opacity: 1; } /* показываем после первого движения мыши */
-.ilfa-cursor-dot { width: 5px; height: 5px; margin: -2.5px 0 0 -2.5px; background: #17212D; }
-/* Сам круг рисуем на ::after: если масштабировать элемент, который двигает скрипт, масштаб умножает и сдвиг,
-   и круг улетал вправо над кнопками и к левому краю над текстом */
-.ilfa-cursor-ring { width: 22px; height: 22px; margin: -11px 0 0 -11px; }
-.ilfa-cursor-ring::after {
-  content: ""; position: absolute; inset: 0; border-radius: 999px; border: 1.5px solid rgba(23, 33, 45, 0.4);
-  transition: scale var(--m-fast) var(--m-ease), border-radius var(--m-fast) var(--m-ease), background var(--m-fast);
-}
-.ilfa-cursor-ring[data-mode="link"]::after { scale: 1.5; background: rgba(168, 199, 232, 0.25); border-color: transparent; }
-.ilfa-cursor-ring[data-mode="text"]::after { scale: .07 .9; border-radius: 2px; background: #17212D; }
 
 /* Экран входа: стеклянная карточка и парящий зуб */
 .ilfa-hero { display: flex; align-items: center; gap: 28px; margin: 8px 0 4px; perspective: 900px; }
