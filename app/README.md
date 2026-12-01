@@ -2,6 +2,18 @@
 
 Владелец: Fullstack. План: [AGENTS.md](AGENTS.md). Статус: [STATUS.md](STATUS.md).
 
+## Скриншоты
+
+Реальная обезличенная база (срез 30.09.2026), врачи показаны как «Врач № N».
+
+| Кому позвонить сегодня | Карточка пациента |
+|---|---|
+| ![Очередь звонков](docs/screenshots/calls.jpg) | ![Карточка пациента](docs/screenshots/patient.jpg) |
+| **Графики и выводы** | **План обзвона** |
+| ![Графики и выводы](docs/screenshots/analytics.jpg) | ![План обзвона](docs/screenshots/plan.jpg) |
+| **Сегменты** | **Телефон: очередь и карточка** |
+| ![Сегменты](docs/screenshots/segments.jpg) | ![Очередь на телефоне](docs/screenshots/mobile-calls.jpg) ![Карточка на телефоне](docs/screenshots/mobile-patient.jpg) |
+
 ## Запуск
 
 Без Docker (два терминала):
