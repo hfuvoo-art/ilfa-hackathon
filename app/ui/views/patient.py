@@ -33,8 +33,10 @@ m[1].metric("Выручка", rub(p["revenue"]), border=True)
 m[2].metric("LTV на год", rub(p.get("ltv_pred")), border=True, help="Прогноз выручки от пациента на 12 месяцев")
 m[3].metric("Дней с визита", p["days_since_last"], border=True)
 st.caption(f"Пол: {GENDERS.get(p['gender'], p['gender'])} · Первый визит: {ru_date(p['first_visit'])} · Последний: {ru_date(p['last_visit'])} · "
-           f"Врач: {p.get('main_doctor') or '—'} · Категории: {(p.get('categories') or '—').replace(',', ', ')}"
-           + (f" · Теги: {', '.join(TAGS.get(t, t) for t in card['tags'])}" if card["tags"] else ""))
+           f"Врач: {p.get('main_doctor') or '—'} · Категории: {(p.get('categories') or '—').replace(',', ', ')}")
+if card["tags"]:
+    # Теги из комментариев администратора — плашками: по ним подбирается тон сообщения
+    st.markdown("Особенности: " + " ".join(f":blue-badge[{TAGS.get(t, t)}]" for t in card["tags"]))
 
 st.subheader("Персональные предложения")
 offers = get(f"/patients/{pid}/offers")
@@ -88,8 +90,9 @@ for v in card["visits"]:
             df = pd.DataFrame(v["items"])[["service_name", "category", "doctor", "qty", "price", "sum", "discount"]]
             df.columns = ["Услуга", "Категория", "Врач", "Кол-во", "Цена", "Сумма", "Скидка"]
             st.dataframe(df, hide_index=True, use_container_width=True)
-        if v.get("comment"):
-            st.caption(f"Комментарий администратора: {v['comment']}")
+        # Сырой комментарий не показываем: в нём бывают имена родственников. Только теги, выделенные из него
+        if v.get("tags"):
+            st.caption("Пометки администратора: " + ", ".join(TAGS.get(t, t) for t in v["tags"]))
 
 if card["contacts"]:
     st.subheader("Контакты с пациентом")

@@ -265,3 +265,15 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
 }
 /* Английская подсказка «Press Enter to submit form» налезает на текст в поле — прячем */
 [data-testid="InputInstructions"] { display: none; }
+
+/* ---- Доработки перед защитой ---- */
+/* Числа в метриках одинаковой ширины: суммы не «прыгают» при смене фильтров */
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * { font-variant-numeric: tabular-nums; }
+/* Карточка, где админ вводит комментарий и жмёт кнопки результата, не подпрыгивает при наведении:
+   иначе кнопка уезжает из-под мыши в момент нажатия */
+[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]:has(input):hover,
+.ilfa-reveal.ilfa-shown:has(input):hover { transform: none !important; }
+/* Видимая рамка фокуса для работы с клавиатуры (Tab), мышью её не видно */
+[data-testid^="stBaseButton"]:focus-visible { outline: 3px solid #A8C7E8 !important; outline-offset: 2px; }
+/* Кнопки результата звонка в узкой колонке: длинная подпись переносится, а не обрезается */
+[data-testid="stColumn"] [data-testid^="stBaseButton"] p { white-space: normal; line-height: 1.2; }

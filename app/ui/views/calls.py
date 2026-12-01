@@ -36,7 +36,7 @@ if not rows:
 done = sum(1 for r in rows if r.get("last_result") and r["last_result"] != "call_back")
 m = st.columns(3)
 m[0].metric("Звонков", len(rows), border=True)
-m[1].metric("Выручка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
+m[1].metric("Ожидаемая выручка", rub(sum(r["expected_value"] for r in rows)), border=True, help="Сумма ожидаемой выручки всех звонков в списке")
 m[2].metric("Обзвонено", f"{done} из {len(rows)}", border=True,
             help="Считаются «Записался», «Не дозвонились», «Отказ», «Сообщение отправлено». «Перезвонить» не считается.")
 st.caption("Ожидаемая выручка звонка = средний чек пациента по услуге повода (если он её у нас не оплачивал — средний по клинике) "
@@ -65,16 +65,19 @@ for place, r in enumerate(rows[:shown], 1):
         with right:
             if r.get("last_result"):
                 st.success(f"Последний результат: {RESULTS.get(r['last_result'], r['last_result'])}")
-            res = st.selectbox("Результат", list(RESULTS), format_func=RESULTS.get, index=None,
-                               placeholder="Не выбрано", key=f"res_{r['offer_id']}")
-            note = st.text_input("Комментарий", key=f"note_{r['offer_id']}")
-            b1, b2 = st.columns(2)
-            if b1.button("Сохранить", key=f"save_{r['offer_id']}", type="primary", disabled=res is None):
-                resp = post("/contacts", json={"patient_id": r["patient_id"], "offer_id": r["offer_id"],
-                                               "result": res, "note": note})
-                st.toast("Сохранено" if resp.ok else f"Ошибка: {resp.text}")
-                st.rerun()
-            if b2.button("Карточка", key=f"card_{r['offer_id']}"):
+            note = st.text_input("Комментарий к звонку", key=f"note_{r['offer_id']}", placeholder="Необязательно")
+            st.caption("Результат звонка — одним нажатием:")
+            # Кнопка сразу сохраняет результат в contacts; «Записался» — главная
+            b = st.columns(2)
+            for i, (code, label) in enumerate(RESULTS.items()):
+                if b[i % 2].button(label, key=f"res_{code}_{r['offer_id']}", use_container_width=True,
+                                   type="primary" if code == "booked" else "secondary"):
+                    resp = post("/contacts", json={"patient_id": r["patient_id"], "offer_id": r["offer_id"],
+                                                   "result": code, "note": note})
+                    st.toast(f"Сохранено: {label}" if resp.ok else f"Ошибка: {resp.text}")
+                    st.rerun()
+            b2 = b[len(RESULTS) % 2]
+            if b2.button("Карточка пациента", key=f"card_{r['offer_id']}", use_container_width=True):
                 st.session_state["patient_id"] = r["patient_id"]
                 st.switch_page("views/patient.py")
 

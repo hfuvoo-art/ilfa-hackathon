@@ -290,7 +290,9 @@
     // Режим (над кнопкой, над текстом) меняем по pointerover: он срабатывает при входе в элемент, а не на каждое движение ----
     // В Safari кольцо выключено: там оно улетало в сторону, а проверить Safari в нашей среде нечем (только Chrome)
     const safari = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
-    if (!desktop || safari) return;
+    // Выключено перед защитой: на проекторе и тачпаде кольцо отвлекает. Включить — CURSOR_RING = true
+    const CURSOR_RING = false;
+    if (!CURSOR_RING || !desktop || safari) return;
     const ring = doc.createElement('div');
     ring.className = 'ilfa-ring';
     doc.body.appendChild(ring);

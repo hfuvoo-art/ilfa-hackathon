@@ -131,11 +131,15 @@ def patient_card(patient_id: str):
     v = v[v["patient_id"] == patient_id].sort_values("visit_date", ascending=False)
     it = repo.table("visit_items")
     it = it[it["visit_id"].isin(v["visit_id"])]
-    tags = repo.table("comment_tags")
-    tags = sorted(tags.loc[tags["patient_id"] == patient_id, "tag"].unique()) if len(tags) else []
+    tg = repo.table("comment_tags")
+    tg = tg[tg["patient_id"] == patient_id] if len(tg) else tg
+    tags = sorted(tg["tag"].unique()) if len(tg) else []
     visits = []
     for rec in records(v):
         rec["items"] = records(it[it["visit_id"] == rec["visit_id"]])
+        # Теги визита из комментария администратора: интерфейс показывает их вместо сырого текста
+        # (в комментариях бывают имена родственников и другие лишние персональные данные)
+        rec["tags"] = sorted(tg.loc[tg["visit_id"] == rec["visit_id"], "tag"].unique()) if len(tg) else []
         visits.append(rec)
     return {"patient": records(row)[0], "visits": visits, "tags": tags,
             "contacts": records(repo.contacts(patient_id))}
