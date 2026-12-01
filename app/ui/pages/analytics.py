@@ -30,6 +30,7 @@ def themed(fig: dict) -> dict:
 
 
 MONTHS = ["январь", "февраль", "март", "апрель", "май", "июнь", "июль", "август", "сентябрь", "октябрь", "ноябрь", "декабрь"]
+MONTHS_IN = ["январе", "феврале", "марте", "апреле", "мае", "июне", "июле", "августе", "сентябре", "октябре", "ноябре", "декабре"]
 DAYS = {"Пн": "понедельник", "Вт": "вторник", "Ср": "среду", "Чт": "четверг", "Пт": "пятницу", "Сб": "субботу", "Вс": "воскресенье"}
 
 
@@ -73,12 +74,57 @@ def insight(key: str, fig: dict, data: dict) -> str | None:
     return None
 
 
-# Подписи аналитика, которые звучат как внутренние заметки команды, — простыми словами
-NOTES = {"Матрица помогает выбрать пары услуг для проверки командой offers.":
-         "Матрица показывает, на что пациенты чаще всего приходят после каждой категории услуг: "
-         "это подсказка, что предлагать следующим."}
+# Подписи аналитика внутри рисунков («помогает выбрать…») заменяем строкой «что делать» из action().
+# Оставляем только подписи, которые объясняют сам график.
+KEEP_NOTES = {"retention"}
+
+
+def action(key: str, fig: dict, data: dict) -> str | None:
+    """Что делать с выводом графика. Цифры — только из данных графика и /stats."""
+    d = fig["data"]
+    if key == "segments":
+        n, name = max(zip(d[0]["x"], d[0]["y"]))
+        return f"Что делать: первой запускать кампанию для «{name}» — это сразу {n} пациентов."
+    if key == "pareto":
+        share = next(t for t in d if t.get("name") == "Порог 80%")["x"][0]
+        return (f"Что делать: этих {share * STATS['patients']:,.0f} пациентов не терять — звонить им по поводам контроля "
+                "и следующих этапов в первую очередь.").replace(",", "\u00a0")
+    if key == "ltv":
+        return "Что делать: в «Кому позвонить сегодня» выбрать этот сегмент в фильтре и обзвонить его первым."
+    if key == "services":
+        share = sum(d[0]["x"]) / STATS["revenue"]
+        return (f"Что делать: {len(d[0]['x'])} услуг графика дают {share:.0%} выручки клиники — под них планировать "
+                "время врачей и закупки, а пациентам с начатым лечением напоминать о следующем этапе.")
+    if key == "retention":
+        return "Что делать: новым пациентам, которые не вернулись, звонить по поводу «Пропал после 1 визита» из списка звонков."
+    if key == "transitions":
+        share, a, b = max((s, a, b) for a, row in zip(d[0]["y"], d[0]["z"]) for b, s in zip(d[0]["x"], row)
+                          if s is not None and a != b)
+        return f"Что делать: пациенту после «{a}» на этом же визите предложить записаться на «{b}»."
+    if key == "monthly":
+        rev = next(t for t in d if t.get("name") == "Выручка")
+        i = int(min(zip(rev["y"], rev["x"]))[1][5:7]) - 1
+        return f"Что делать: уже в {MONTHS_IN[i - 1]} обзвонить пациентов с поводом, чтобы заполнить расписание на {MONTHS[i]}."
+    if key == "weekday":
+        lo = min(zip(d[0]["y"], d[0]["x"]))
+        return f"Что делать: пациентов из обзвона предлагать записать на {DAYS[lo[1]]} — в этот день визитов меньше всего ({lo[0]})."
+    return None
+
+
 # Пояснения под графиками, где цифры выглядят странно, но это свойство выгрузки, а не ошибка расчёта
 EXTRA = {"weekday": "Так в выгрузке клиники: даты визитов сверены с исходными файлами, ошибки расчёта нет."}
+
+
+def short_services(fig: dict) -> dict:
+    """Длинные названия услуг не влезают слева от столбцов: режем до 35 знаков, полное название — во всплывающей подсказке.
+    Если обрезанные названия совпали (услуги отличаются концом), показываем начало и конец."""
+    trace = fig["data"][0]
+    names = [label.split(" · ")[0] for label in trace["y"]]
+    cut = [n if len(n) <= 35 else n[:34].rstrip() + "…" for n in names]
+    cut = [c if cut.count(c) == 1 else n[:20].rstrip() + "…" + n[-14:].lstrip() for n, c in zip(names, cut)]
+    trace["customdata"], trace["y"] = trace["y"], cut
+    trace["hovertemplate"] = "%{customdata}<br>Выручка: %{x:,.0f} ₽<extra></extra>"
+    return fig
 
 
 def how_to_read(key: str, fig: dict) -> str | None:
@@ -108,6 +154,31 @@ data = charts()
 if not data:
     st.info("Графики строятся только по реальной базе. Сейчас приложение работает на фейковых данных.")
     st.stop()
+STATS = get("/stats")
+
+# Эффект обзвона: считается по отметкам администраторов в «Кому позвонить сегодня», без кэша — меняется после каждого звонка
+st.subheader("Эффект обзвона")
+FORMULA = ("Как считается: обзвонено — пациенты, у которых последняя отметка не «Перезвонить»; записались — последняя отметка "
+           "«Записался»; выручка — сумма ожидаемой выручки их предложений (средний чек повода × вероятность записи), "
+           "поэтому это оценка снизу.")
+last = {}  # последняя отметка по каждому пациенту: идём от старых к новым, новая перезаписывает
+for c in sorted(get("/contacts"), key=lambda c: c["created_at"]):
+    last[c["patient_id"]] = c
+called = [c for c in last.values() if c["result"] != "call_back"]
+booked = [c for c in called if c["result"] == "booked"]
+if not called:
+    st.info("Пока нет отметок. Блок заполнится после первых звонков.")
+else:
+    value = 0.0
+    for c in booked:
+        offers = {o["offer_id"]: o for o in get(f"/patients/{c['patient_id']}/offers")}
+        value += offers.get(c["offer_id"], {}).get("expected_value", 0)
+    m = st.columns(3)
+    m[0].metric("Обзвонено", len(called), border=True)
+    m[1].metric("Записались", f"{len(booked)} · {len(booked) / len(called):.0%}", border=True)
+    m[2].metric("Выручка записавшихся", rub(value), border=True, help="Ожидаемая, по предложениям, на которые пациенты записались")
+st.caption(FORMULA)
+st.subheader("Выводы по базе")
 
 for key, fig in data.items():
     # Над графиком — главный вывод с цифрой. Подпись аналитика лежит внутри рисунка, наезжает на оси
@@ -116,9 +187,16 @@ for key, fig in data.items():
     if line:
         st.markdown(f"**{line}**")
     notes = fig["layout"].pop("annotations", [])
-    st.plotly_chart(themed(fig), use_container_width=True, config={"displayModeBar": False})
-    for note in notes:
-        st.caption(NOTES.get(note["text"], note["text"]))
+    fig = themed(fig)
+    if key == "services":
+        fig = short_services(fig)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
+    if key in KEEP_NOTES:
+        for note in notes:
+            st.caption(note["text"])
+    todo = action(key, fig, data)
+    if todo:
+        st.caption(todo)
     if key in EXTRA:
         st.caption(EXTRA[key])
     tip = how_to_read(key, fig)
