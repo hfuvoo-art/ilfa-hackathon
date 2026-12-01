@@ -37,6 +37,23 @@ docker compose up                                            # 6. приложе
 
 Сообщения из архива не отправляются: администратор готовит контакт и вручную фиксирует результат. Скриншоты сценария лежат у команды в файлах проекта (в git не кладём: на них обезличенные, но реальные визиты).
 
+## Стенд для жюри (Yandex Cloud)
+
+Адрес: https://153.51.181.142.sslip.io, вход по общему паролю (выдаёт администратор стенда). ВМ `ilfa-demo`, логин `ilfa`, ключ `~/.ssh/ilfa_yc` у Роберта. На сервере в `~/ilfa-hackathon/.env` только `APP_PASSWORD` и `SITE_ADDRESS`, ключа LLM нет. Caddy выдаёт HTTPS (Let's Encrypt) на 80/443; интерфейс открыт и на 8501, API — только внутри сервера.
+
+Обновить до свежего `main` (код скачивается архивом с GitHub, `.env` и `data/` не трогаются), с Mac:
+```bash
+ssh -i ~/.ssh/ilfa_yc ilfa@153.51.181.142 'cd ~/ilfa-hackathon && curl -sL https://codeload.github.com/hfuvoo-art/ilfa-hackathon/tar.gz/main | tar -xz --strip-components=1 && sudo docker compose build && sudo docker compose --profile stand up -d'
+```
+Если ssh не подключается с первого раза — повторить; через VPN сервер может не отвечать.
+
+Удалить учебные отметки звонков перед показом (таблица `contacts`, действие необратимо — делать только по согласию команды):
+```bash
+ssh -i ~/.ssh/ilfa_yc ilfa@153.51.181.142 'cd ~/ilfa-hackathon && sudo docker compose exec api python -c "import sqlite3; c=sqlite3.connect(\"/app/data/ilfa.db\"); print(\"удалено:\", c.execute(\"DELETE FROM contacts\").rowcount); c.commit()"'
+```
+
+После защиты ВМ и её публичный IP удалить в консоли Yandex Cloud, иначе списываются деньги.
+
 ## Пароль
 
 Вход в интерфейс защищён паролем из переменной `APP_PASSWORD` (в `.env`). Если она пустая, интерфейс открывается без пароля — так удобно при разработке, но для демо и стенда пароль задать обязательно. В Docker API доступен только с того же компьютера (`127.0.0.1:8000`), снаружи открыт только интерфейс.
