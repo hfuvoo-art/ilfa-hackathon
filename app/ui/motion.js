@@ -253,7 +253,9 @@
     // ---- Кольцо за курсором (только компьютер). Системный курсор остаётся, поэтому сам курсор не отстаёт.
     // Скрипт только ставит координату, плавное догоняние делает CSS-переход на видеокарте.
     // Режим (над кнопкой, над текстом) меняем по pointerover: он срабатывает при входе в элемент, а не на каждое движение ----
-    if (!desktop) return;
+    // В Safari кольцо выключено: там оно улетало в сторону, а проверить Safari в нашей среде нечем (только Chrome)
+    const safari = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
+    if (!desktop || safari) return;
     const ring = doc.createElement('div');
     ring.className = 'ilfa-ring';
     doc.body.appendChild(ring);
