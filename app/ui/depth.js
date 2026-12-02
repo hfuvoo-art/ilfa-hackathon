@@ -1,6 +1,7 @@
 // Эффект глубины для сайта «Ильфа»: фигуры на фоне плывут при прокрутке с разной скоростью,
 // дальние медленнее и размытые, ближние быстрее и чёткие. Плюс наклон карточек к курсору с бликом.
-// Двигаем только transform (стили слоёв — в depth.css). При prefers-reduced-motion скрипт ничего не делает.
+// Двигаем только transform (стили слоёв — в depth.css). Размытие и тени нарисованы внутри SVG-файлов,
+// а не CSS-фильтром: фильтр браузер пересчитывал бы каждый кадр, и прокрутка подлагивала. При prefers-reduced-motion скрипт ничего не делает.
 // Важно: не писать в этом файле HTML-теги внутри строк и комментариев: Streamlit тогда вырезает весь скрипт.
 (() => {
   if (window.__ilfaDepth) return;
@@ -11,7 +12,7 @@
 
   // ===== Все числа эффекта: меняйте здесь =====
   const D = {
-    inertia: 0.12,     // доля пути за кадр: меньше — фигуры догоняют прокрутку дольше
+    inertia: 120,      // мс, за сколько фигуры проходят ~2/3 пути до прокрутки: больше — плавнее и ленивее
     phoneWidth: 768,   // px, уже этого экран считаем телефоном
     phoneSpeed: 0.5,   // на телефоне фигуры движутся вдвое слабее
     tilt: 6,           // градусов, наибольший наклон карточки к курсору
@@ -19,21 +20,21 @@
   // x, y — место в % от области; w — ширина, px; speed — доля скорости прокрутки;
   // spin — поворот, градусов за экран прокрутки; grow — добавка масштаба; phone — показывать на телефоне
   const SHAPES = [
-    { src: 'blob-blue', layer: 'far', x: -10, y: 6, w: 440, speed: 0.2, spin: 4, phone: true },
-    { src: 'blob-pale', layer: 'far', x: 76, y: 52, w: 400, speed: 0.25, spin: -3 },
-    { src: 'tooth', layer: 'far', x: 38, y: 34, w: 110, speed: 0.3, spin: 8 },
+    { src: 'blob-blue', layer: 'far', x: -10, y: 6, w: 484, speed: 0.2, spin: 4, phone: true },
+    { src: 'blob-pale', layer: 'far', x: 76, y: 52, w: 440, speed: 0.25, spin: -3 },
+    { src: 'tooth-far', layer: 'far', x: 38, y: 34, w: 132, speed: 0.3, spin: 8 },
     { src: 'ring', layer: 'mid', x: 86, y: 4, w: 150, speed: 0.6, spin: 12, phone: true },
     { src: 'star', layer: 'mid', x: 14, y: 64, w: 70, speed: 0.7, spin: 18 },
     { src: 'drop', layer: 'mid', x: 52, y: 86, w: 58, speed: 0.55, spin: -10, phone: true },
-    { src: 'tooth', layer: 'near', x: 88, y: 70, w: 180, speed: 1.3, spin: -15, grow: 0.08, phone: true },
-    { src: 'brush', layer: 'near', x: -14, y: 30, w: 220, speed: 1.1, spin: 18, grow: 0.05, phone: true },
-    { src: 'star', layer: 'near', x: 72, y: 20, w: 36, speed: 1.5, spin: -20 },
+    { src: 'tooth', layer: 'near', x: 86, y: 68, w: 250, speed: 1.3, spin: -15, grow: 0.08, phone: true },
+    { src: 'brush', layer: 'near', x: -16, y: 30, w: 265, speed: 1.1, spin: 18, grow: 0.05, phone: true },
+    { src: 'star-near', layer: 'near', x: 71, y: 19, w: 65, speed: 1.5, spin: -20 },
   ];
   const SPOTS = [{ x: 20, y: 10, w: 520 }, { x: 70, y: 60, w: 460 }]; // световые пятна, скорость 0,1
 
   const phone = win.innerWidth < D.phoneWidth;
   const k = phone ? D.phoneSpeed : 1;
-  let layer, main, items = [], target = 0, current = 0, running = false;
+  let layer, main, items = [], target = 0, current = 0, running = false, last = 0;
 
   // Слой ставим первым в контейнер приложения: он под содержимым и над градиентом фона
   function build() {
@@ -82,12 +83,15 @@
     }
   }
   // Лёгкая инерция: каждый кадр фигуры проходят долю оставшегося пути и останавливаются, догнав прокрутку
-  function tick() {
+  // Шаг считается от времени кадра, а не от числа кадров: на 60 и 120 Гц и при пропущенном кадре движение одинаково ровное
+  function tick(now) {
+    const dt = Math.min(64, now - (last || now - 16));
+    last = now;
     const dy = target - current;
-    current = Math.abs(dy) < 0.5 ? target : current + dy * D.inertia;
+    current = Math.abs(dy) < 0.3 ? target : current + dy * (1 - Math.exp(-dt / D.inertia));
     render();
     running = current !== target;
-    if (running) requestAnimationFrame(tick);
+    if (running) requestAnimationFrame(tick); else last = 0;
   }
 
   // Прокручивается не окно, а основная область Streamlit (stMain)
