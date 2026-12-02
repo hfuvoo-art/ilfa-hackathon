@@ -1,0 +1,33 @@
+/* Переход между страницами «челюсть» (jaw.js): верхняя и нижняя челюсть смыкаются, страница меняется, челюсти раскрываются.
+   Цвета и размер зубов меняются здесь, время — в начале jaw.js. Отключить: убрать строки подключения jaw.css и jaw.js в Home.py */
+:root {
+  --jaw-gum: #A8C7E8;      /* десна, основной цвет (как у главной кнопки) */
+  --jaw-gum-light: #DCEAF5; /* десна у края зубов */
+  --jaw-gap: #BCD3EC;      /* щели между зубами */
+  --jaw-tooth: #FFFFFF;    /* зубы */
+  --jaw-edge: #A8C7E8;     /* обводка зубов */
+  --jaw-teeth: clamp(56px, 9vw, 120px); /* высота ряда зубов */
+}
+
+/* Слой поверх всего сайта. Создаётся один раз, в покое скрыт и не ловит клики */
+.ilfa-jaws { position: fixed; inset: 0; z-index: 1000003; pointer-events: none; visibility: hidden; overflow: hidden; }
+.ilfa-jaws.ilfa-jaws-on { visibility: visible; pointer-events: auto; }
+/* Каждая челюсть — половина экрана плюс половина ряда зубов: в закрытом виде зубы заходят друг за друга по центру */
+.ilfa-jaw {
+  position: absolute; left: 0; right: 0; height: calc(50% + var(--jaw-teeth) / 2);
+  display: flex; flex-direction: column;
+}
+.ilfa-jaw-t { top: 0; transform: translateY(-100%); }
+.ilfa-jaw-b { bottom: 0; flex-direction: column-reverse; transform: translateY(100%); }
+.ilfa-gum { flex: 1; background: linear-gradient(180deg, var(--jaw-gum), var(--jaw-gum-light)); }
+.ilfa-jaw-b .ilfa-gum { background: linear-gradient(0deg, var(--jaw-gum), var(--jaw-gum-light)); }
+.ilfa-jaw svg { display: block; width: 100%; height: var(--jaw-teeth); flex: none; }
+.ilfa-jaw .gap { fill: var(--jaw-gap); }
+.ilfa-jaw .tooth { fill: var(--jaw-tooth); stroke: var(--jaw-edge); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* Пока челюсти едут, размытие боковой панели выключено: оно под ними всё равно не видно, а пересчёт тормозит */
+.ilfa-jawing [data-testid="stSidebar"] { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* Лёгкий режим (уменьшение движения или слабый процессор): вместо челюстей страница просто проявляется */
+.ilfa-fading [data-testid="stMainBlockContainer"] { opacity: 0; }
+.ilfa-fade-in [data-testid="stMainBlockContainer"] { transition: opacity .15s ease-out; }
