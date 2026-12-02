@@ -4,12 +4,12 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from api_client import RESULTS, TRIGGERS, get, header
+from api_client import RESULTS, TRIGGERS, get, header, ink
 
 header("Итоги обзвона", "Сколько пациентов из очереди уже обзвонили, кто записался и какие поводы работают лучше.")
 
 # Цвета результатов — из палитры сайта: «Записался» самый тёмный и заметный
-COLORS = {"booked": "#17212D", "sent": "#A8C7E8", "call_back": "#7FA6CF", "no_answer": "#B7C7D6", "refused": "#DCEAF5"}
+COLORS = {"booked": ink(), "sent": "#A8C7E8", "call_back": "#7FA6CF", "no_answer": "#B7C7D6", "refused": "#DCEAF5"}
 scale = alt.Scale(domain=list(RESULTS.values()), range=[COLORS[k] for k in RESULTS])
 
 queue = pd.DataFrame(get("/meta")["queue"], columns=["doctor", "segment", "trigger", "n"])

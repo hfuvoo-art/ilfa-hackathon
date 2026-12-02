@@ -81,6 +81,11 @@ def post(path: str, json=None, files=None):
     return r
 
 
+def ink() -> str:
+    """Тёмный цвет графиков в светлой теме, светлый — в тёмной (тема браузера, переключатель theme.js)."""
+    return "#E6E9EE" if st.context.theme.type == "dark" else "#17212D"
+
+
 def rub(x) -> str:
     """Деньги для людей: 129,2 млн ₽, 34 841 ₽."""
     if x is None:

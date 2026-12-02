@@ -2,7 +2,7 @@ import json
 
 import streamlit as st
 
-from api_client import get, rub, source_badge
+from api_client import get, ink, rub, source_badge
 
 st.title("Графики и выводы")
 st.caption("Выводы аналитика по всей базе. Обновляются раз в сутки и сразу после загрузки новых визитов.")
@@ -14,7 +14,7 @@ THEME_COLORS = {"#175b8a": "#A8C7E8", "#087e79": "#17212D", "#b96d28": "#B7C7D6"
 
 def themed(fig: dict) -> dict:
     text = json.dumps(fig)
-    for old, new in THEME_COLORS.items():
+    for old, new in {**THEME_COLORS, "#087e79": ink()}.items():  # тёмная серия в тёмной теме становится светлой
         text = text.replace(old, new)
     fig = json.loads(text)
     # прозрачный фон: график лежит на стеклянной подложке из style.css

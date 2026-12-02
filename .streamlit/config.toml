@@ -1,13 +1,12 @@
 # Тема интерфейса app/ (Streamlit читает этот файл из папки, откуда запущен: корень проекта).
 # Стиль Liquid Glass: светлый холодный фон, стеклянные поверхности (их рисует app/ui/style.css),
-# акцент #A8C7E8 с тёмным текстом #17212D (контраст 9:1). Одна светлая тема.
+# акцент #A8C7E8 с тёмным текстом #17212D (контраст 9:1). Две темы: светлая и тёмная (переключатель — app/ui/theme.js).
 
 [client]
 # Прячем кнопку Deploy и меню разработчика: на демо они не нужны
 toolbarMode = "viewer"
 
 [theme]
-base = "light"
 font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400..700&display=swap, -apple-system, sans-serif"
 headingFont = "Inter Tight:https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500..700&display=swap, -apple-system, sans-serif"
 codeFont = "Inter, -apple-system, sans-serif"   # текст для пациента читается как сообщение, а не как код
@@ -18,6 +17,9 @@ metricValueFontWeight = 650
 baseRadius = "14px"
 buttonRadius = "999px"
 showSidebarBorder = false
+
+# ---- Светлая тема (по умолчанию) ----
+[theme.light]
 primaryColor = "#A8C7E8"             # основной акцент
 backgroundColor = "#F7F8FA"          # основной фон
 secondaryBackgroundColor = "#E8EDF2" # холодный серебристый
@@ -31,10 +33,31 @@ orangeColor = "#B7C7D6"
 yellowColor = "#DCEAF5"
 chartCategoricalColors = ["#A8C7E8", "#17212D", "#B7C7D6", "#DCEAF5", "#E8EDF2"]
 
-[theme.sidebar]
+[theme.light.sidebar]
 backgroundColor = "#FFFFFF"          # поверх него style.css рисует стекло
 secondaryBackgroundColor = "#E8EDF2"
 textColor = "#17212D"
+
+# ---- Тёмная тема: фон около #121212, текст около #E6E6E6, тот же голубой акцент ----
+# Кнопка переключения — theme.js. Стекло, тени и фон для тёмной темы — dark.css
+[theme.dark]
+primaryColor = "#A8C7E8"             # голубой на тёмном фоне: контраст 10:1
+backgroundColor = "#121417"
+secondaryBackgroundColor = "#1E242C"
+textColor = "#E6E9EE"
+borderColor = "#2C3540"
+linkColor = "#A8C7E8"
+greenColor = "#A8C7E8"
+redColor = "#B7C7D6"
+blueColor = "#A8C7E8"
+orangeColor = "#B7C7D6"
+yellowColor = "#DCEAF5"
+chartCategoricalColors = ["#A8C7E8", "#E6E9EE", "#6F8AA6", "#DCEAF5", "#3A4756"]
+
+[theme.dark.sidebar]
+backgroundColor = "#171B21"
+secondaryBackgroundColor = "#1E242C"
+textColor = "#E6E9EE"
 
 [server]
 # Отдаём файлы из app/ui/static/ по адресу /app/static/ (там библиотека анимаций Motion для motion.js)

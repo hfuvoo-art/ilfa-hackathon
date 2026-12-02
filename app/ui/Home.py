@@ -8,6 +8,8 @@ from pathlib import Path
 import streamlit as st
 
 st.set_page_config(page_title="Ильфа — маркетинг, который помнит пациента", page_icon="🦷", layout="wide")
+# Тема (светлая или тёмная) ставится первой, до остальных стилей, чтобы не мигал светлый экран (theme.js)
+st.html(f"<script>{(Path(__file__).parent / 'theme.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
 # Liquid Glass: стекло, тени, анимации и тёмный текст на кнопках задаёт style.css (тема Streamlit этого не умеет)
 st.html(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>")
 # Моушн, которому нужен JavaScript: прелоадер, появление при прокрутке, счётчики, курсор, магнитные кнопки (motion.js)
@@ -18,6 +20,8 @@ st.html(f"<script>{(Path(__file__).parent / 'depth.js').read_text(encoding='utf-
 # Переход между страницами «челюсть» (jaw.css, jaw.js). Убрать эти две строки — вернётся прежняя плашка из motion.js
 st.html(f"<style>{(Path(__file__).parent / 'jaw.css').read_text(encoding='utf-8')}</style>")
 st.html(f"<script>{(Path(__file__).parent / 'jaw.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+# Тёмная тема и кнопка переключения: стили последними, чтобы перекрывать светлые (theme.css)
+st.html(f"<style>{(Path(__file__).parent / 'theme.css').read_text(encoding='utf-8')}</style>")
 
 # Вход по паролю из APP_PASSWORD. Если переменная пустая (локальная разработка) — без пароля.
 PASSWORD = os.getenv("APP_PASSWORD", "")
@@ -103,7 +107,8 @@ if PASSWORD and not st.session_state.get("authed"):
 else:
     position = "sidebar"
     # Логотип в боковой панели — только после входа: на экране входа панели нет совсем
-    st.logo(str(Path(__file__).parent / "logo.svg"), size="large")
+    logo = "logo-dark.svg" if st.context.theme.type == "dark" else "logo.svg"  # в тёмной теме — светлый логотип
+    st.logo(str(Path(__file__).parent / logo), size="large")
     pages = {
         "Работа с пациентами": [
             st.Page("views/calls.py", title="Кому позвонить сегодня", icon=":material/call:", default=True),

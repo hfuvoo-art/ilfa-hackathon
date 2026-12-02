@@ -7,7 +7,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from api_client import CHANNELS, TRIGGERS, header, queue_snapshot, rub
+from api_client import CHANNELS, TRIGGERS, header, ink, queue_snapshot, rub
 
 header("План обзвона", "Сколько дней займёт очередь, сколько она может принести и почему звонить стоит по порядку.")
 
@@ -55,7 +55,7 @@ st.subheader("Как набирается выручка по порядку о�
 st.caption(f"Первые 20% очереди ({top} пациентов) — {share:.0%} ожидаемой выручки. "
            f"За первый день ({today} контактов) — {q['expected_value'].head(today).sum() / value:.0%}.")
 area = alt.Chart(q[["pos", "cum", "day"]]).mark_area(
-    line={"color": "#17212D", "strokeWidth": 2},
+    line={"color": ink(), "strokeWidth": 2},
     color=alt.Gradient(gradient="linear", x1=1, x2=1, y1=1, y2=0,
                        stops=[alt.GradientStop(color="rgba(220,234,245,0.2)", offset=0),
                               alt.GradientStop(color="#A8C7E8", offset=1)]),
@@ -65,9 +65,9 @@ area = alt.Chart(q[["pos", "cum", "day"]]).mark_area(
     tooltip=[alt.Tooltip("pos:Q", title="Позиция"), alt.Tooltip("day:Q", title="День обзвона"),
              alt.Tooltip("cum:Q", title="Накоплено, ₽", format=",.0f")],
 )
-rule = alt.Chart(pd.DataFrame({"x": [today]})).mark_rule(color="#17212D", strokeDash=[4, 4]).encode(x="x:Q")
+rule = alt.Chart(pd.DataFrame({"x": [today]})).mark_rule(color=ink(), strokeDash=[4, 4]).encode(x="x:Q")
 label = alt.Chart(pd.DataFrame({"x": [today], "t": ["конец 1-го дня"]})).mark_text(
-    align="left", dx=6, dy=-6, color="#17212D", fontSize=12).encode(x="x:Q", y=alt.value(14), text="t:N")
+    align="left", dx=6, dy=-6, color=ink(), fontSize=12).encode(x="x:Q", y=alt.value(14), text="t:N")
 st.altair_chart(area + rule + label, use_container_width=True)
 
 st.subheader("По поводам")
