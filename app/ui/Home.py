@@ -8,7 +8,6 @@ from pathlib import Path
 import streamlit as st
 
 st.set_page_config(page_title="Ильфа — маркетинг, который помнит пациента", page_icon="🦷", layout="wide")
-st.logo(str(Path(__file__).parent / "logo.svg"), size="large")
 # Liquid Glass: стекло, тени, анимации и тёмный текст на кнопках задаёт style.css (тема Streamlit этого не умеет)
 st.html(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>")
 # Моушн, которому нужен JavaScript: прелоадер, появление при прокрутке, счётчики, курсор, магнитные кнопки (motion.js)
@@ -97,6 +96,8 @@ if PASSWORD and not st.session_state.get("authed"):
     position = "hidden"
 else:
     position = "sidebar"
+    # Логотип в боковой панели — только после входа: на экране входа панели нет совсем
+    st.logo(str(Path(__file__).parent / "logo.svg"), size="large")
     pages = {
         "Работа с пациентами": [
             st.Page("views/calls.py", title="Кому позвонить сегодня", icon=":material/call:", default=True),
