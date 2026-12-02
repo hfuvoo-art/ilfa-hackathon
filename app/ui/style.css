@@ -370,3 +370,14 @@ html:not(.ilfa-motion) [data-testid="stMainBlockContainer"] [data-testid="stElem
   .ilfa-steps { grid-template-columns: 1fr; }
   .ilfa-band b { font-size: 1.4rem; }
 }
+/* Крупные суммы («129,2 млн ₽») в четырёх плитках в ряд не влезали и обрезались многоточием:
+   размер цифры подстраивается под ширину самой плитки (cqi — 1% её ширины) (на телефоне свой размер, см. @media выше) */
+@media (min-width: 641px) {
+  [data-testid="stMetric"] { container-type: inline-size; }
+  [data-testid="stMetricValue"] { font-size: clamp(1rem, 13.5cqi, 2.25rem) !important; }
+}
+/* Узкий экран ноутбука: четыре плитки по ~150 px, поэтому внутренние отступы плитки меньше */
+@media (min-width: 641px) and (max-width: 1280px) {
+  [data-testid="stMetric"] { padding-left: 10px !important; padding-right: 10px !important; }
+  [data-testid="stMetric"] > div { padding-left: 6px !important; padding-right: 6px !important; }
+}
