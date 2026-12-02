@@ -25,7 +25,7 @@
     { src: 'tooth-far', layer: 'far', x: 38, y: 34, w: 132, speed: 0.3, spin: 8 },
     { src: 'ring', layer: 'mid', x: 86, y: 4, w: 150, speed: 0.6, spin: 12, phone: true },
     { src: 'star', layer: 'mid', x: 14, y: 64, w: 70, speed: 0.7, spin: 18 },
-    { src: 'drop', layer: 'mid', x: 52, y: 86, w: 58, speed: 0.55, spin: -10, phone: true },
+    { src: 'tooth-mid', layer: 'mid', x: 52, y: 86, w: 70, speed: 0.55, spin: -10, phone: true },
     { src: 'tooth', layer: 'near', x: 86, y: 68, w: 250, speed: 1.3, spin: -15, grow: 0.08, phone: true },
     { src: 'brush', layer: 'near', x: -16, y: 30, w: 265, speed: 1.1, spin: 18, grow: 0.05, phone: true },
     { src: 'star-near', layer: 'near', x: 71, y: 19, w: 65, speed: 1.5, spin: -20 },
