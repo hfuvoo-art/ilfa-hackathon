@@ -276,6 +276,7 @@
     doc.addEventListener('click', (e) => {
       const link = e.target.closest('[data-testid="stSidebarNavLink"]');
       if (!link || link.getAttribute('aria-current') === 'page') return;
+      if (root.classList.contains('ilfa-jaw-on')) return; // переход делает jaw.js (челюсти)
       const cover = doc.createElement('div');
       cover.className = 'ilfa-cover';
       doc.body.appendChild(cover);

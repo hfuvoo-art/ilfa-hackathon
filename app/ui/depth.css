@@ -1,0 +1,52 @@
+/* Эффект глубины: фигуры на фоне плывут при прокрутке с разной скоростью (depth.js),
+   тени в тон палитре, наклон карточек к курсору с бликом.
+   Отключить весь эффект: убрать строку подключения depth.css и depth.js в Home.py. */
+
+/* .stApp — свой слой наложения: фон с фигурами (z-index: -1) рисуется над градиентом .stApp, но под всем содержимым */
+.stApp { isolation: isolate; }
+
+/* Слой с фигурами. Левый край совпадает с основной областью (depth.js), под размытой боковой панелью ничего не двигается */
+.ilfa-depth {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+  z-index: -1; pointer-events: none; overflow: hidden; contain: strict;
+}
+.ilfa-depth img { position: absolute; top: 0; left: 0; user-select: none; will-change: transform; }
+/* Дальние — прозрачнее, ближние — плотнее. Размытие дальних и тень ближних уже внутри SVG (static/depth):
+   CSS-фильтр (blur, drop-shadow) на движущихся картинках пересчитывается каждый кадр и тормозит прокрутку */
+.ilfa-depth .far { opacity: .45; }
+.ilfa-depth .mid { opacity: .75; }
+.ilfa-depth .near { opacity: .95; }
+/* Световые пятна: мягкие белые круги, плывут медленнее всего */
+.ilfa-depth .spot {
+  position: absolute; top: 0; left: 0; border-radius: 50%; will-change: transform;
+  background: radial-gradient(circle, rgba(255, 255, 255, .85), transparent 65%);
+}
+
+/* Многослойные тени с голубым оттенком: блик по верхней кромке, контактная тень, ближняя и дальняя */
+:root {
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 1px 2px rgba(52, 84, 120, .06),
+    0 6px 14px -6px rgba(84, 120, 160, .14),
+    0 18px 40px -16px rgba(84, 120, 160, .22);
+}
+[data-testid="stLayoutWrapper"] > [data-testid="stVerticalBlock"]:hover,
+[data-testid="stMetric"]:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95),
+    0 2px 4px rgba(52, 84, 120, .05),
+    0 12px 24px -10px rgba(84, 120, 160, .18),
+    0 34px 64px -24px rgba(84, 120, 160, .30);
+}
+[data-testid^="stBaseButton"] { box-shadow: 0 1px 2px rgba(52, 84, 120, .08), 0 6px 14px -6px rgba(84, 120, 160, .28); }
+
+/* Наклон к курсору (depth.js задаёт rotate и положение блика). Возврат плавный, 0,5 с */
+.ilfa-tilt {
+  position: relative;
+  transition: transform .35s var(--m-ease), box-shadow .35s var(--ease), rotate .5s var(--m-ease) !important;
+}
+.ilfa-tilt.ilfa-tilting { transition: transform .35s var(--m-ease), box-shadow .35s var(--ease), rotate .2s ease-out !important; }
+.ilfa-tilt::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(280px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, .6), transparent 60%);
+  opacity: 0; transition: opacity .4s ease-out;
+}
+.ilfa-tilt.ilfa-tilting::after { opacity: 1; }

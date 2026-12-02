@@ -1,0 +1,1 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-10 -10 220 220"><defs><filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter></defs><path d="M150 30 C190 60 190 140 140 170 C90 200 20 180 15 120 C10 60 100 0 150 30Z" fill="#DCEAF5" filter="url(#b)"/></svg>

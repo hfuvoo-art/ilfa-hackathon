@@ -12,6 +12,12 @@ st.set_page_config(page_title="Ильфа — маркетинг, который
 st.html(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>")
 # Моушн, которому нужен JavaScript: прелоадер, появление при прокрутке, счётчики, курсор, магнитные кнопки (motion.js)
 st.html(f"<script>{(Path(__file__).parent / 'motion.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+# Эффект глубины: фигуры на фоне плывут при прокрутке, наклон карточек (depth.css, depth.js). Убрать эти две строки — эффекта нет
+st.html(f"<style>{(Path(__file__).parent / 'depth.css').read_text(encoding='utf-8')}</style>")
+st.html(f"<script>{(Path(__file__).parent / 'depth.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+# Переход между страницами «челюсть» (jaw.css, jaw.js). Убрать эти две строки — вернётся прежняя плашка из motion.js
+st.html(f"<style>{(Path(__file__).parent / 'jaw.css').read_text(encoding='utf-8')}</style>")
+st.html(f"<script>{(Path(__file__).parent / 'jaw.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
 
 # Вход по паролю из APP_PASSWORD. Если переменная пустая (локальная разработка) — без пароля.
 PASSWORD = os.getenv("APP_PASSWORD", "")
