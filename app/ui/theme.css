@@ -1,5 +1,5 @@
 /* Тёмная тема и кнопка переключения (theme.js ставит data-theme="light" или "dark" на тег html).
-   Светлые значения — в style.css, depth.css и jaw.css (:root). Здесь только то, что меняется в тёмной теме.
+   Светлые значения — в style.css, depth.css (:root), цвета челюстей — в объекте J в jaw.js. Здесь только то, что меняется в тёмной теме.
    Цвета виджетов Streamlit (поля, таблицы, списки) — в .streamlit/config.toml, раздел [theme.dark].
    Где менять: цвета тёмной темы — переменные в первом блоке ниже; брейкпоинт кнопки 768px — блок «Телефон». */
 
@@ -50,12 +50,6 @@
   --glass-line: rgba(130, 150, 175, 0.26);
   --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 1px 2px rgba(0, 0, 0, 0.35), 0 14px 34px -14px rgba(0, 0, 0, 0.6);
   --shadow-up: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 2px 4px rgba(0, 0, 0, 0.35), 0 24px 48px -18px rgba(0, 0, 0, 0.7);
-  /* челюсти (jaw.css) */
-  --jaw-gum: #2A3644;
-  --jaw-gum-light: #3A4A5C;
-  --jaw-gap: #1C242E;
-  --jaw-tooth: #DCE3EA;
-  --jaw-edge: #6F8AA6;
 }
 [data-theme="dark"] body, [data-theme="dark"] .stApp { transition: background-color .25s ease-out, color .25s ease-out; }
 [data-theme="dark"] .stApp {
