@@ -76,10 +76,19 @@ def get(path: str, **params):
     return _fetch(path, params)
 
 
+# Настройки «Плана обзвона» — общие для всей клиники, хранятся на сервере. Границы — как у полей на экране
+SETTING_LIMITS = {"calls_per_day": (10, 150), "admin_minutes": (1, 30), "admin_rate": (100, 3000), "margin": (10, 80)}
+
+
+def clinic_settings() -> dict:
+    """Не кэшируем: если кто-то поменял план, у всех сразу новые значения."""
+    saved = _fetch("/settings", {})
+    return {k: min(hi, max(lo, int(saved[k]))) for k, (lo, hi) in SETTING_LIMITS.items()}
+
+
 def calls_per_day() -> int:
-    """Контактов в день — одно число на весь сайт: задаётся в «Плане обзвона», очередь показывает столько же.
-    Не кэшируем: если кто-то поменял план, у всех сразу новое значение."""
-    return min(150, max(10, int(_fetch("/settings", {})["calls_per_day"])))  # в границах ползунка
+    """Контактов в день — одно число на весь сайт: задаётся в «Плане обзвона», очередь показывает столько же."""
+    return clinic_settings()["calls_per_day"]
 
 
 def post(path: str, json=None, files=None):

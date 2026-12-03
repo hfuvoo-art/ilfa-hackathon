@@ -2,26 +2,45 @@
 import base64
 import hmac
 import os
+import re
 import time
 from pathlib import Path
 
 import streamlit as st
 
 st.set_page_config(page_title="Ильфа — маркетинг, который помнит пациента", page_icon="🦷", layout="wide")
+
+
+@st.cache_resource(show_spinner=False)
+def asset(name: str) -> str:
+    """Стили и скрипты уходят в браузер при каждом нажатии, поэтому читаем файл один раз и убираем комментарии:
+    так передаётся на треть меньше (комментарии на кириллице весят вдвое больше латиницы). Код не меняется."""
+    text = (Path(__file__).parent / name).read_text(encoding="utf-8")
+    if name.endswith(".css"):
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+    else:
+        lines = []
+        for line in text.split("\n"):
+            if line.strip().startswith("//"):
+                continue  # строка-комментарий
+            lines.append(re.sub(r"(?<=[;,{}()\]\w'\"`])\s+//\s.*$", "", line))  # комментарий в конце строки кода
+        text = "\n".join(lines)
+    return re.sub(r"\n\s*\n+", "\n", text)
+
 # Тема (светлая или тёмная) ставится первой, до остальных стилей, чтобы не мигал светлый экран (theme.js)
-st.html(f"<script>{(Path(__file__).parent / 'theme.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+st.html(f"<script>{asset('theme.js')}</script>", unsafe_allow_javascript=True)
 # Liquid Glass: стекло, тени, анимации и тёмный текст на кнопках задаёт style.css (тема Streamlit этого не умеет)
-st.html(f"<style>{(Path(__file__).parent / 'style.css').read_text(encoding='utf-8')}</style>")
+st.html(f"<style>{asset('style.css')}</style>")
 # Моушн, которому нужен JavaScript: прелоадер, появление при прокрутке, счётчики, курсор, магнитные кнопки (motion.js)
-st.html(f"<script>{(Path(__file__).parent / 'motion.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+st.html(f"<script>{asset('motion.js')}</script>", unsafe_allow_javascript=True)
 # Эффект глубины: фигуры на фоне плывут при прокрутке, наклон карточек (depth.css, depth.js). Убрать эти две строки — эффекта нет
-st.html(f"<style>{(Path(__file__).parent / 'depth.css').read_text(encoding='utf-8')}</style>")
-st.html(f"<script>{(Path(__file__).parent / 'depth.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+st.html(f"<style>{asset('depth.css')}</style>")
+st.html(f"<script>{asset('depth.js')}</script>", unsafe_allow_javascript=True)
 # Переход между страницами «челюсть» (jaw.css, jaw.js). Убрать эти две строки — вернётся прежняя плашка из motion.js
-st.html(f"<style>{(Path(__file__).parent / 'jaw.css').read_text(encoding='utf-8')}</style>")
-st.html(f"<script>{(Path(__file__).parent / 'jaw.js').read_text(encoding='utf-8')}</script>", unsafe_allow_javascript=True)
+st.html(f"<style>{asset('jaw.css')}</style>")
+st.html(f"<script>{asset('jaw.js')}</script>", unsafe_allow_javascript=True)
 # Тёмная тема и кнопка переключения: стили последними, чтобы перекрывать светлые (theme.css)
-st.html(f"<style>{(Path(__file__).parent / 'theme.css').read_text(encoding='utf-8')}</style>")
+st.html(f"<style>{asset('theme.css')}</style>")
 
 # Вход по паролю из APP_PASSWORD. Если переменная пустая (локальная разработка) — без пароля.
 PASSWORD = os.getenv("APP_PASSWORD", "")

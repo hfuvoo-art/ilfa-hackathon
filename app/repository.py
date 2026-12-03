@@ -31,7 +31,7 @@ def engine():
 # и каждый экран ждал этого чтения. Теперь таблица читается один раз и живёт в памяти, пока файл базы не изменился:
 # загрузка xls, пересчёт сегментов и поводов, перегенерация текста, отметка звонка меняют файл, и кэш сбрасывается сам.
 # Кэшируем только SQLite-файл: у другой базы нет файла, по которому видно изменения, она читается как раньше.
-_cache: dict = {"version": None, "tables": None, "frames": {}}
+_cache: dict = {"version": None, "tables": None, "frames": {}, "memo": {}}
 
 
 def _version() -> tuple | None:
@@ -53,8 +53,24 @@ def _fresh() -> bool:
     """Сбросить кэш, если база изменилась. True — кэшем можно пользоваться."""
     v = _version()
     if v is None or v != _cache["version"]:
-        _cache.update(version=v, tables=None, frames={})
+        _cache.update(version=v, tables=None, frames={}, memo={})
     return v is not None
+
+
+def invalidate():
+    """Сбросить кэш сразу после записи в базу (отметка звонка, загрузка, перегенерация): не ждём отметки времени файла."""
+    _cache.update(version=None, tables=None, frames={}, memo={})
+
+
+def memo(key: str, fn):
+    """Значение, посчитанное по таблицам (например, номера врачей), живёт до изменения базы — как кэш таблиц."""
+    cached = _fresh()
+    if cached and key in _cache["memo"]:
+        return _cache["memo"][key]
+    value = fn()
+    if cached:
+        _cache["memo"][key] = value
+    return value
 
 
 def _db_tables() -> set[str]:
@@ -117,6 +133,7 @@ def add_contact(patient_id: str, result: str, offer_id: str | None = None, note:
         con.execute(text(_contacts_ddl()))
         con.execute(text("INSERT INTO contacts (patient_id, offer_id, result, note, created_at) "
                          "VALUES (:patient_id, :offer_id, :result, :note, :created_at)"), row)
+    invalidate()  # отметка должна быть видна сразу
     return row
 
 
@@ -124,7 +141,7 @@ def contacts(patient_id: str | None = None) -> pd.DataFrame:
     if source() == "fixtures":
         df = pd.DataFrame(_memory_contacts, columns=["contact_id", "patient_id", "offer_id", "result", "note", "created_at"])
     elif "contacts" in _db_tables():
-        df = pd.read_sql_table("contacts", engine())
+        df = table("contacts")  # из кэша: очередь спрашивает отметки при каждом показе
     else:
         return pd.DataFrame(columns=["contact_id", "patient_id", "offer_id", "result", "note", "created_at"])
     if patient_id:
@@ -136,7 +153,8 @@ def contacts(patient_id: str | None = None) -> pd.DataFrame:
 # Хранятся в settings.json рядом с базой (в data/, которая не попадает в git и переживает перезапуск Docker).
 # Отдельный файл, а не таблица: контракт данных не меняется, а кэш таблиц API от записи настроек не сбрасывается.
 
-SETTINGS_DEFAULTS = {"calls_per_day": 40}  # контактов в день у администратора: план обзвона и размер очереди
+# «План обзвона»: контактов в день (и размер очереди), минут на пациента, ставка администратора ₽/ч, маржа %
+SETTINGS_DEFAULTS = {"calls_per_day": 40, "admin_minutes": 5, "admin_rate": 450, "margin": 40}
 _settings_lock = threading.Lock()
 
 
