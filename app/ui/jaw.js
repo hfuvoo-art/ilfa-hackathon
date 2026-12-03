@@ -54,12 +54,15 @@
     teethMin: 8, teethMax: 16, // сколько зубов в верхнем ряду (в нижнем на один больше: прикус со сдвигом)
     teethHeight: 'clamp(64px, 10vw, 132px)', // высота ряда зубов
     overlap: 3,               // px, челюсти заходят друг на друга: посередине нет щели
+    bite: 0.28,               // в закрытом виде каждый ряд отступает от середины на эту долю высоты зубов:
+                              // зубы смыкаются кончиками, а не прячутся друг за друга (иначе над и под зубами видны полоски).
+                              // Между коронками видна тёмная полость рта (слой .ilfa-mouth), а не подложка
     colors: {
       light: { gum: '#A8C7E8', gumLight: '#CFE1F3', gumEdge: '#8FB3D9', back: '#D6E4F2', tooth: '#FFFFFF',
-        toothBase: '#DCEAF5', edge: '#A8C7E8', shine: '#FFFFFF', mouth: '#2E4A68', mouthDeep: '#162A40', sparkle: '#FFFFFF',
+        toothBase: '#DCEAF5', edge: '#A8C7E8', shine: '#FFFFFF', mouth: '#2E4A68', mouthDeep: '#162A40', sparkle: '#FFFFFF', relief: 0.75,
         toolMetal: '#F4F7FA', toolDark: '#B9CBDD', toolGrip: '#A8C7E8', toolEdge: '#6F93BA', toolMirror: '#CFE1F3' },
       dark: { gum: '#2A3644', gumLight: '#3A4A5C', gumEdge: '#4C6683', back: '#1C242E', tooth: '#DCE3EA',
-        toothBase: '#A9BBCD', edge: '#6F8AA6', shine: '#F4F7FA', mouth: '#0E1620', mouthDeep: '#060A10', sparkle: '#E6E9EE',
+        toothBase: '#A9BBCD', edge: '#6F8AA6', shine: '#F4F7FA', mouth: '#0E1620', mouthDeep: '#060A10', sparkle: '#E6E9EE', relief: 0.22,
         toolMetal: '#D3DCE5', toolDark: '#7F93A8', toolGrip: '#4C6683', toolEdge: '#A9BBCD', toolMirror: '#3A4A5C' },
     },
   };
@@ -190,7 +193,7 @@
     const c = J.colors[root.dataset.theme === 'dark' ? 'dark' : 'light'];
     const vars = { gum: c.gum, 'gum-light': c.gumLight, 'gum-edge': c.gumEdge, back: c.back, tooth: c.tooth, 'tooth-base': c.toothBase,
       edge: c.edge, shine: c.shine, mouth: c.mouth, 'mouth-deep': c.mouthDeep, sparkle: c.sparkle, teeth: J.teethHeight, overlap: J.overlap + 'px',
-      'tool-metal': c.toolMetal, 'tool-dark': c.toolDark, 'tool-grip': c.toolGrip, 'tool-edge': c.toolEdge, 'tool-mirror': c.toolMirror };
+      relief: c.relief, 'tool-metal': c.toolMetal, 'tool-dark': c.toolDark, 'tool-grip': c.toolGrip, 'tool-edge': c.toolEdge, 'tool-mirror': c.toolMirror };
     Object.entries(vars).forEach(([k, v]) => layer.style.setProperty('--jaw-' + k, v));
     mouth = doc.createElement('div');
     mouth.className = 'ilfa-mouth';
@@ -276,8 +279,8 @@
     return d.bottom ? [dx * Math.cos(r) + dy * Math.sin(r), dx * Math.sin(r) - dy * Math.cos(r)]
       : [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
   }
-  function layoutTools(W, H, teethPx) {
-    const G = H / 2 - teethPx / 2; // свободная зона над зубами (и под ними), когда челюсти сомкнуты
+  function layoutTools(W, H, teethPx, c) {
+    const G = H / 2 - teethPx / 2 - c; // свободная зона над зубами (и под ними), когда челюсти сомкнуты
     if (!tools.length || G < J.toolsMinArea) return null;
     const L = Math.min(G * J.toolLen, 520), Wt = L * 0.2, gap = G * J.toolGap;
     const near = (teeth, fx) => teeth.reduce((b, d) => (Math.abs(d.x / 1000 * W - fx * W) < Math.abs(b.x / 1000 * W - fx * W) ? d : b));
@@ -287,7 +290,7 @@
       const originY = d.bottom ? H : 0;
       if (d.active) { // кончик точно над зубом: верхний инструмент — к верхнему зубу, нижний — к нижнему
         const tooth = near(d.bottom ? bot.teeth : top.teeth, d.x), th = (tooth.h / 100) * teethPx;
-        const tx = (tooth.x / 1000) * W, ty = d.bottom ? H / 2 + teethPx / 2 - th * 0.62 : H / 2 - teethPx / 2 + th * 0.62;
+        const tx = (tooth.x / 1000) * W, ty = d.bottom ? H / 2 + teethPx / 2 + c - th * 0.62 : H / 2 - teethPx / 2 - c + th * 0.62;
         x0 = tx - ox;
         reach = ty - (originY + oy);
         target = { tooth, x: tx, y: ty, th };
@@ -359,7 +362,11 @@
     top.el.style.willChange = bot.el.style.willChange = mouth.style.willChange = 'transform, opacity';
     layer.dataset.phase = 'close'; // фаза видна в разметке: по ней удобно мерить плавность
 
-    const lay = layoutTools(layer.clientWidth, H, teethPx);
+    // Закрытое положение: верхний ряд на c выше середины, нижний на c ниже. Подложка — только за десной:
+    // за зубами и между ними видна полость рта, поэтому ряды не обрезают друг друга ровной линией
+    const c = Math.round(teethPx * J.bite);
+    layer.style.setProperty('--jaw-overlap', 1 - teethPx / 2 + 'px');
+    const lay = layoutTools(layer.clientWidth, H, teethPx, c);
     const k = quick ? J.toolsQuick : 1;
     const toolsStart = t(T.enter + T.anticipation + T.close) * J.toolsStart; // когда челюсти почти закрыли страницу
     const entered = lay ? toolsIn(lay, k, animate, toolsStart) : Promise.resolve();
@@ -369,8 +376,8 @@
     const closeTotal = t(T.enter + T.anticipation + T.close);
     const k1 = T.enter / (T.enter + T.anticipation + T.close), k2 = (T.enter + T.anticipation) / (T.enter + T.anticipation + T.close);
     const path = (dir) => quick
-      ? [y(-dir * half), y(0)]
-      : [y(-dir * half), y(-dir * (half - peek)), y(-dir * (half - peek + J.anticipationPx)), y(0)];
+      ? [y(-dir * half), y(-dir * c)]
+      : [y(-dir * half), y(-dir * (half - peek)), y(-dir * (half - peek + J.anticipationPx)), y(-dir * c)];
     const opts = quick ? { duration: closeTotal, ease: J.closeEase }
       : { duration: closeTotal, times: [0, k1, k2, 1], ease: [J.openEase, 'easeInOut', J.closeEase] };
     await Promise.all([
@@ -385,9 +392,9 @@
     if (main) { main.scrollTop = 0; main.style.overflow = 'hidden'; }
     const hit = { duration: t(T.impact), ease: 'easeOut' };
     const steps = [
-      animate(top.el, { transform: [y(0), y(J.impactPx), y(0)] }, hit),
-      animate(bot.el, { transform: [y(0), y(-J.impactPx), y(0)] }, hit),
-      animate(mouth, { opacity: [0.92, 0] }, { duration: t(T.impact) }),
+      animate(top.el, { transform: [y(-c), y(-c + J.impactPx), y(-c)] }, hit),
+      animate(bot.el, { transform: [y(c), y(c - J.impactPx), y(c)] }, hit),
+      animate(mouth, { opacity: [0.92, 1, 0.96] }, { duration: t(T.impact) }), // полость рта видна, пока челюсти закрыты
     ];
     if (J.wave && !quick) {
       const order = (teeth) => teeth.slice().sort((a, b) => a.x - b.x).map((d) => d.el); // слева направо
@@ -425,8 +432,9 @@
       return track(animate(d.el, { transform: [pose(from, d.a), pose(from + (d.bottom ? half : -half), d.a)] }, soft));
     });
     await Promise.all([
-      track(animate(top.el, { transform: [y(0), y(-half)] }, soft)),
-      track(animate(bot.el, { transform: [y(0), y(half)] }, soft)),
+      track(animate(mouth, { opacity: [0.96, 0] }, { duration: t(T.open * 0.55), ease: 'easeOut' })),
+      track(animate(top.el, { transform: [y(-c), y(-half)] }, soft)),
+      track(animate(bot.el, { transform: [y(c), y(half)] }, soft)),
       ...away,
     ]);
     finish(main);
