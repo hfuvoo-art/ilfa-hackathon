@@ -7,7 +7,9 @@
 """
 from __future__ import annotations
 
+import json
 import os
+import threading
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from functools import lru_cache
@@ -128,3 +130,40 @@ def contacts(patient_id: str | None = None) -> pd.DataFrame:
     if patient_id:
         df = df[df.patient_id == patient_id]
     return df.sort_values("created_at", ascending=False)
+
+
+# ---------- настройки клиники: одно значение на весь сайт ----------
+# Хранятся в settings.json рядом с базой (в data/, которая не попадает в git и переживает перезапуск Docker).
+# Отдельный файл, а не таблица: контракт данных не меняется, а кэш таблиц API от записи настроек не сбрасывается.
+
+SETTINGS_DEFAULTS = {"calls_per_day": 40}  # контактов в день у администратора: план обзвона и размер очереди
+_settings_lock = threading.Lock()
+
+
+def _settings_path() -> str:
+    url = engine().url
+    if url.get_backend_name() == "sqlite" and url.database and url.database != ":memory:":
+        return os.path.join(os.path.dirname(os.path.abspath(url.database)), "settings.json")
+    return os.path.join("data", "settings.json")
+
+
+def settings() -> dict:
+    try:
+        with open(_settings_path(), encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    return {k: saved.get(k, v) for k, v in SETTINGS_DEFAULTS.items()}
+
+
+def save_settings(**changes) -> dict:
+    with _settings_lock:
+        current = settings()
+        current.update({k: v for k, v in changes.items() if k in SETTINGS_DEFAULTS})
+        path = _settings_path()
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(current, f, ensure_ascii=False)
+        os.replace(tmp, path)  # атомарно: при сбое старый файл остаётся целым
+    return current

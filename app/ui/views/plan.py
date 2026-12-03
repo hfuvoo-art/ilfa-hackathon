@@ -7,7 +7,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from api_client import CHANNELS, TRIGGERS, header, ink, queue_snapshot, rub
+from api_client import CHANNELS, TRIGGERS, calls_per_day, header, ink, post, queue_snapshot, rub
 
 header("План обзвона", "Сколько дней займёт очередь, сколько она может принести и почему звонить стоит по порядку.")
 
@@ -21,10 +21,23 @@ if q.empty:
     st.stop()
 q = q.reset_index(drop=True)
 
+
+
+def save_per_day():
+    """Ползунок сдвинули — сразу сохраняем на сервере: у всех сотрудников и после перезахода будет это число."""
+    r = post("/settings", json={"calls_per_day": int(st.session_state["plan_per_day"])})
+    st.toast("Сохранено для всей клиники" if r.ok else f"Не сохранилось: {r.text}")
+
+
+# Каждый раз берём сохранённое значение с сервера: если его поменял другой сотрудник, увидим новое
+st.session_state["plan_per_day"] = calls_per_day()
+
 with st.container(border=True):
     st.markdown("**Нагрузка и стоимость** — поменяйте под свою клинику")
     c = st.columns(4)
-    per_day = c[0].slider("Контактов в день", 10, 150, 40, step=5, help="Сколько пациентов администратор успевает обработать за день")
+    per_day = c[0].slider("Контактов в день", 10, 150, step=5, key="plan_per_day", on_change=save_per_day,
+                          help="Одно число на всю клинику: сохраняется для всех и задаёт размер очереди "
+                               "на экране «Кому позвонить сегодня»")
     minutes = c[1].number_input("Минут на пациента", 1, 30, 5, help="Звонок или сообщение и отметка результата")
     rate = c[2].number_input("Ставка администратора, ₽/ч", 100, 3000, 450, step=50)
     margin = c[3].slider("Маржа, %", 10, 80, 40, step=5, help="Какая доля выручки остаётся клинике после прямых расходов")

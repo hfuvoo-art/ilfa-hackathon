@@ -18,7 +18,7 @@ from typing import Literal
 
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from analytics.charts import build_charts
 from analytics.segments import compute_segments
@@ -256,6 +256,21 @@ def add_contact(c: ContactIn):
 @app.get("/contacts")
 def list_contacts(patient_id: str | None = None):
     return records(repo.contacts(patient_id))
+
+
+class SettingsIn(BaseModel):
+    calls_per_day: int = Field(ge=10, le=150)  # как у ползунка на экране «План обзвона»
+
+
+@app.get("/settings")
+def get_settings():
+    """Настройки клиники, общие для всех: сколько контактов в день у администратора."""
+    return repo.settings()
+
+
+@app.post("/settings")
+def set_settings(s: SettingsIn):
+    return repo.save_settings(**s.model_dump())
 
 
 @app.post("/upload")

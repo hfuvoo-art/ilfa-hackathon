@@ -76,6 +76,12 @@ def get(path: str, **params):
     return _fetch(path, params)
 
 
+def calls_per_day() -> int:
+    """Контактов в день — одно число на весь сайт: задаётся в «Плане обзвона», очередь показывает столько же.
+    Не кэшируем: если кто-то поменял план, у всех сразу новое значение."""
+    return min(150, max(10, int(_fetch("/settings", {})["calls_per_day"])))  # в границах ползунка
+
+
 def post(path: str, json=None, files=None):
     r = _http.post(f"{API_URL}{path}", json=json, files=files, timeout=300)
     return r
