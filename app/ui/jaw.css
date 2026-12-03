@@ -27,7 +27,8 @@
 .ilfa-gum { position: relative; flex: 1; background: linear-gradient(180deg, var(--jaw-gum), var(--jaw-gum-light)); }
 .ilfa-jaw-b .ilfa-gum { background: linear-gradient(0deg, var(--jaw-gum), var(--jaw-gum-light)); }
 .ilfa-jaw svg { position: relative; display: block; width: 100%; height: var(--jaw-teeth); flex: none; overflow: visible; }
-.ilfa-jaw .tooth { stroke: var(--jaw-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ilfa-jaw .tooth { stroke: none; }
+.ilfa-jaw .tooth-line { fill: none; stroke: var(--jaw-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .ilfa-jaw .shine { fill: var(--jaw-shine); fill-opacity: .8; }
 .ilfa-jaw .gum { fill: var(--jaw-gum-light); }
 .ilfa-jaw .gum-edge { fill: none; stroke: var(--jaw-gum-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
