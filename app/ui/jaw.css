@@ -84,6 +84,62 @@
     radial-gradient(30% 85% at 100% 0, color-mix(in srgb, var(--jaw-gum-edge) 75%, transparent), rgba(0, 0, 0, 0) 100%);
 }
 
+/* Плавный переход к зубам: купол, язык и щёки растворяются у края десны, а у самых зубов десна ровно
+   --jaw-gum-light, как край десны в SVG. Иначе у ряда зубов видна полоса и купол обрывается резко */
+/* купол: его низ у зубов — на 57% его высоты (top 14%, height 150%): растворяем с 25% до 55% */
+.ilfa-jaw-t .ilfa-gum::before {
+  -webkit-mask-image: linear-gradient(180deg, #000 25%, transparent 55%); mask-image: linear-gradient(180deg, #000 25%, transparent 55%);
+}
+/* язык: у зубов его верх — растворяем верхнюю пятую часть */
+.ilfa-jaw-b .ilfa-gum::before {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 24%); mask-image: linear-gradient(180deg, transparent 0, #000 24%);
+}
+/* щёки (во всю высоту десны) растворяются у зубов */
+.ilfa-jaw-t .ilfa-gum::after {
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 96%); mask-image: linear-gradient(180deg, #000 55%, transparent 96%);
+}
+.ilfa-jaw-b .ilfa-gum::after {
+  -webkit-mask-image: linear-gradient(0deg, #000 55%, transparent 96%); mask-image: linear-gradient(0deg, #000 55%, transparent 96%);
+}
+/* у самых зубов десна плавно приходит ровно к --jaw-gum-light (первый слой фона поверх прежних) */
+.ilfa-jaw-t .ilfa-gum {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 100%, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(90deg, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 0, rgba(0, 0, 0, 0) 16%,
+      rgba(0, 0, 0, 0) 84%, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--jaw-gum-edge) 45%, transparent), rgba(0, 0, 0, 0) 38%),
+    linear-gradient(180deg, var(--jaw-gum), var(--jaw-gum-light));
+}
+.ilfa-jaw-b .ilfa-gum {
+  background:
+    linear-gradient(0deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 0, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(90deg, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 0, rgba(0, 0, 0, 0) 16%,
+      rgba(0, 0, 0, 0) 84%, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 100%),
+    linear-gradient(0deg, color-mix(in srgb, var(--jaw-gum-edge) 45%, transparent), rgba(0, 0, 0, 0) 38%),
+    linear-gradient(0deg, var(--jaw-gum), var(--jaw-gum-light));
+}
+
+/* Тёмная тема: всё мягче и органичнее — едва заметный перелив цвета, приглушённые складки и блики */
+[data-theme="dark"] .ilfa-jaw-t .ilfa-gum {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 100%, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(115deg, color-mix(in srgb, var(--jaw-gum) 82%, #6E6AA8) 0%, var(--jaw-gum) 50%,
+      color-mix(in srgb, var(--jaw-gum) 82%, #4F8C8F) 100%);
+}
+[data-theme="dark"] .ilfa-jaw-b .ilfa-gum {
+  background:
+    linear-gradient(0deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 0, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(65deg, color-mix(in srgb, var(--jaw-gum) 82%, #4F8C8F) 0%, var(--jaw-gum) 50%,
+      color-mix(in srgb, var(--jaw-gum) 82%, #6E6AA8) 100%);
+}
+[data-theme="dark"] .ilfa-gum::after { opacity: 0.35; }
+[data-theme="dark"] .ilfa-jaw-t .ilfa-gum::before, [data-theme="dark"] .ilfa-jaw-b .ilfa-gum::before { opacity: 0.5; }
+[data-theme="dark"] .ilfa-jaw-b .ilfa-gum::before { box-shadow: inset 0 14px 30px -10px rgba(255, 255, 255, 0.25); } /* без контура у языка */
+
 .ilfa-jaw svg { position: relative; display: block; width: 100%; height: var(--jaw-teeth); flex: none; overflow: visible; }
 .ilfa-jaw .tooth { stroke: none; }
 .ilfa-jaw .tooth-line { fill: none; stroke: var(--jaw-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
