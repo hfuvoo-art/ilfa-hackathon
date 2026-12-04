@@ -13,12 +13,13 @@ import os
 import re
 from contextlib import redirect_stdout
 from datetime import date, datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from analytics.charts import build_charts
 from analytics.segments import compute_segments
@@ -38,8 +39,10 @@ DOCTOR_COLUMNS = ("doctor", "main_doctor")
 
 def doctor_ids() -> dict[str, str]:
     """ФИО врача → «Врач № N». Настоящие ФИО врачей не уходят из API: стенд публичный (персональные данные)."""
-    names = sorted(repo.table("visit_items")["doctor"].dropna().unique())
-    return {name: f"Врач № {i}" for i, name in enumerate(names, 1)}
+    def build():
+        names = sorted(repo.table("visit_items")["doctor"].dropna().unique())
+        return {name: f"Врач № {i}" for i, name in enumerate(names, 1)}
+    return repo.memo("doctor_ids", build)  # считаем один раз до изменения базы, а не в каждом ответе
 
 
 # ФИО вида «Османова Ф.И. кмн» в названиях услуг и комментариях: пациенты в выгрузке обезличены, а врачи и упомянутые люди — нет
@@ -48,8 +51,11 @@ DOCTOR_IN_TEXT = re.compile(r"\s*\(?\b[А-ЯЁ][а-яё]+\s+[А-ЯЁ]\.\s?[А-Я
                             r"|\s*\(\s*[А-ЯЁ][а-яё]+(ов|ова|ев|ева|ин|ина)\s*\)")
 
 
+@lru_cache(maxsize=65536)  # названия услуг и тексты повторяются: одну строку проверяем один раз
 def hide_doctor(text: str) -> str:
     """В скобках (название услуги) ФИО убираем целиком, в тексте комментария — заменяем на «[ФИО]»."""
+    if "." not in text and "(" not in text:  # без точки и скобки ФИО (инициалы или фамилия в скобках) не бывает
+        return text
     def repl(m: re.Match) -> str:
         found = m.group()
         if found.lstrip().startswith("("):
@@ -200,6 +206,7 @@ def regenerate(patient_id: str):
     except (ImportError, AttributeError):
         raise HTTPException(501, "Перегенерация появится, когда будет готов модуль offers/")
     fn(patient_id)
+    repo.invalidate()
     return patient_offers(patient_id)
 
 
@@ -258,6 +265,25 @@ def list_contacts(patient_id: str | None = None):
     return records(repo.contacts(patient_id))
 
 
+class SettingsIn(BaseModel):
+    """Можно прислать одно поле или несколько; границы — как у полей на экране «План обзвона»."""
+    calls_per_day: int | None = Field(None, ge=10, le=150)
+    admin_minutes: int | None = Field(None, ge=1, le=30)
+    admin_rate: int | None = Field(None, ge=100, le=3000)
+    margin: int | None = Field(None, ge=10, le=80)
+
+
+@app.get("/settings")
+def get_settings():
+    """Настройки клиники, общие для всех: контактов в день, минут на пациента, ставка администратора, маржа."""
+    return repo.settings()
+
+
+@app.post("/settings")
+def set_settings(s: SettingsIn):
+    return repo.save_settings(**s.model_dump(exclude_none=True))
+
+
 @app.post("/upload")
 async def upload(files: list[UploadFile] = File(...)):
     """Принять новые .xls в data/inbox/ и загрузить их в базу загрузчиком etl."""
@@ -279,6 +305,7 @@ async def upload(files: list[UploadFile] = File(...)):
             build_offers(repo.engine())  # и поводы: новый визит может закрыть старый повод
     except ValueError as error:
         raise HTTPException(400, str(error))
+    repo.invalidate()
     return {"saved": saved, "message": log.getvalue().strip()}
 
 

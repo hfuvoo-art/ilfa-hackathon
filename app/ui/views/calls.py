@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, get, header, post, rub
+from api_client import CHANNELS, RESULTS, TONES, TRIGGERS, calls_per_day, get, header, post, rub
 
 header("Кому позвонить сегодня", "Пациенты с поводом для контакта: сверху те, кому стоит позвонить в первую очередь.")
 
@@ -25,7 +25,9 @@ c1, c2, c3, c4 = st.columns([2, 2, 2, 1])
 doctor, queue = pick(c1, "Врач", "doctor", queue)
 trigger, queue = pick(c2, "Повод", "trigger", queue, TRIGGERS, key="calls_trigger")
 segment, queue = pick(c3, "Сегмент", "segment", queue)
-limit = c4.number_input("Сколько", 5, 500, 30, step=5)
+# Сколько показать — столько, сколько администратор успевает за день: число задаётся в «Плане обзвона»
+limit = c4.number_input("Звонков в день", 10, 150, calls_per_day(), disabled=True,
+                        help="Задаётся на экране «План обзвона» — одно число для всей клиники")
 total = get("/stats")["patients"]
 st.caption(f"С поводом для контакта {int(queue_all['n'].sum()):,} пациентов из {total:,} в базе. ".replace(",", "\u00a0")
            + "Первая метка у пациента — его сегмент, вторая — повод для звонка.")

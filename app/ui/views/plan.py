@@ -7,7 +7,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from api_client import CHANNELS, TRIGGERS, header, ink, queue_snapshot, rub
+from api_client import CHANNELS, TRIGGERS, clinic_settings, header, ink, post, queue_snapshot, rub
 
 header("План обзвона", "Сколько дней займёт очередь, сколько она может принести и почему звонить стоит по порядку.")
 
@@ -21,13 +21,35 @@ if q.empty:
     st.stop()
 q = q.reset_index(drop=True)
 
+
+
+# Ключ поля на экране → настройка на сервере. Все четыре — общие для клиники: кто бы ни поменял, у всех так же
+FIELDS = {"plan_per_day": "calls_per_day", "plan_minutes": "admin_minutes", "plan_rate": "admin_rate", "plan_margin": "margin"}
+
+
+def save(key: str):
+    """Поле поменяли — сразу сохраняем на сервере: у всех сотрудников и после перезахода будет это значение."""
+    r = post("/settings", json={FIELDS[key]: int(st.session_state[key])})
+    st.toast("Применено для всей клиники" if r.ok else f"Не сохранилось: {r.text}")
+
+
+# Каждый раз берём сохранённые значения с сервера: если их поменял другой сотрудник, увидим новые
+saved = clinic_settings()
+for key, field in FIELDS.items():
+    st.session_state[key] = saved[field]
+
 with st.container(border=True):
-    st.markdown("**Нагрузка и стоимость** — поменяйте под свою клинику")
+    st.markdown("**Нагрузка и стоимость** — общие для всей клиники, сохраняются сразу")
     c = st.columns(4)
-    per_day = c[0].slider("Контактов в день", 10, 150, 40, step=5, help="Сколько пациентов администратор успевает обработать за день")
-    minutes = c[1].number_input("Минут на пациента", 1, 30, 5, help="Звонок или сообщение и отметка результата")
-    rate = c[2].number_input("Ставка администратора, ₽/ч", 100, 3000, 450, step=50)
-    margin = c[3].slider("Маржа, %", 10, 80, 40, step=5, help="Какая доля выручки остаётся клинике после прямых расходов")
+    per_day = c[0].slider("Контактов в день", 10, 150, step=5, key="plan_per_day", on_change=save, args=("plan_per_day",),
+                          help="Сколько пациентов администратор успевает обработать за день. "
+                               "Это же число задаёт размер очереди на экране «Кому позвонить сегодня»")
+    minutes = c[1].number_input("Минут на пациента", 1, 30, key="plan_minutes", on_change=save, args=("plan_minutes",),
+                                help="Звонок или сообщение и отметка результата")
+    rate = c[2].number_input("Ставка администратора, ₽/ч", 100, 3000, step=50, key="plan_rate", on_change=save,
+                             args=("plan_rate",))
+    margin = c[3].slider("Маржа, %", 10, 80, step=5, key="plan_margin", on_change=save, args=("plan_margin",),
+                         help="Какая доля выручки остаётся клинике после прямых расходов")
 
 n = len(q)
 days = math.ceil(n / per_day)
