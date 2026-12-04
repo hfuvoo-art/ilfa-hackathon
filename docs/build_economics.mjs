@@ -294,7 +294,7 @@ const pilotInputs = [
   [13, 'Платный возврат с кампанией', .15, percent, 'Базовая гипотеза; измерим в пилоте'],
   [14, 'Маржинальность дополнительной выручки', .4, percent, 'Сценарная оценка, уточнить у клиники'],
   [15, 'Период сопровождения, месяцев', 3, integer, 'Оценка расходов для окна в 90 дней'],
-  [18, 'Настройка и обучение, часов', 60, integer, 'Плановая трудоёмкость'],
+  [18, 'Настройка и обучение, часов', 50, integer, 'Плановая трудоёмкость'],
   [19, 'Стоимость часа команды, ₽', 2000, money, 'Оценка ставки настройки и сопровождения'],
   [20, 'Инфраструктура, ₽ / месяц', 2000, money, 'Оценка технических расходов'],
   [21, 'Сопровождение, часов / месяц', 5, decimal, 'Плановая трудоёмкость'],
@@ -401,19 +401,19 @@ assert.equal(value(model, 'C10'), missing);
 approx(value(pilot, 'C8'), 771);
 approx(value(pilot, 'C28'), 30.84);
 approx(value(pilot, 'C29'), 441480.2584);
-approx(value(pilot, 'C35'), 179130);
-approx(value(pilot, 'C36'), -2537.89664);
-approx(value(pilot, 'C37'), -2537.89664 / 179130);
-approx(value(pilot, 'C38'), 179130 / 3531842.0672);
-assert.equal(value(pilot, 'C39'), '>3');
-approx(value(pilot, 'E42'), -179130);
-approx(value(pilot, 'E43'), -2537.89664);
-approx(value(pilot, 'E44'), 174054.20672);
+approx(value(pilot, 'C35'), 159130);
+approx(value(pilot, 'C36'), 17462.10336);
+approx(value(pilot, 'C37'), 17462.10336 / 159130);
+approx(value(pilot, 'C38'), 159130 / 3531842.0672);
+approx(value(pilot, 'C39'), 100000 * 3 / (176592.10336 - 59130));
+approx(value(pilot, 'E42'), -159130);
+approx(value(pilot, 'E43'), 17462.10336);
+approx(value(pilot, 'E44'), 194054.20672);
 set(pilot, 'C13', .2);
-approx(value(pilot, 'C36'), 174054.20672);
-approx(value(pilot, 'C39'), 120000 * 3 / (353184.20672 - 59130));
+approx(value(pilot, 'C36'), 194054.20672);
+approx(value(pilot, 'C39'), 100000 * 3 / (353184.20672 - 59130));
 set(pilot, 'C13', .15);
-set(pilot, 'C14', .3); approx(value(pilot, 'C36'), -46685.92248);
+set(pilot, 'C14', .3); approx(value(pilot, 'C36'), -26685.92248);
 set(pilot, 'C14', null); assert.equal(value(pilot, 'C36'), missing);
 set(pilot, 'C14', .4);
 
