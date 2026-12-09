@@ -24,7 +24,8 @@ from pydantic import BaseModel, Field
 from analytics.charts import build_charts
 from analytics.segments import compute_segments
 from app import config, repository as repo
-from etl.load import load
+from etl.ids import make_patient_id
+from etl.load import load, save_visits
 from offers.build import build as build_offers
 from offers.rules import is_child_patient
 from offers.templates import render_template, variant_count
@@ -307,6 +308,88 @@ async def upload(files: list[UploadFile] = File(...)):
         raise HTTPException(400, str(error))
     repo.invalidate()
     return {"saved": saved, "message": log.getvalue().strip()}
+
+
+def service_catalog() -> dict[str, tuple[str, float]]:
+    """Справочник для формы визита: название без ФИО врача → (название в базе, последняя цена по прайсу)."""
+    def build():
+        it, v = repo.table("visit_items"), repo.table("visits")
+        if it.empty:
+            return {}
+        last = (it.merge(v[["visit_id", "visit_date"]], on="visit_id")
+                  .sort_values(["visit_date", "visit_id"]).drop_duplicates("service_name", keep="last"))
+        out = {}
+        for name, price in zip(last["service_name"], last["price"]):
+            if hide_doctor(name).strip():  # в выгрузке есть строки услуг без названия
+                out.setdefault(hide_doctor(name).strip(), (name, float(price)))
+        return dict(sorted(out.items()))
+    return repo.memo("service_catalog", build)
+
+
+@app.get("/visit-form")
+def visit_form():
+    """Списки для формы «Новый визит»: услуги с ценой и врачи (под номерами, как везде в API)."""
+    return {
+        "services": [{"name": k, "price": price} for k, (_, price) in service_catalog().items()],
+        "doctors": sorted(doctor_ids().values(), key=lambda d: int(d.split()[-1])),
+    }
+
+
+class VisitItemIn(BaseModel):
+    service: str
+    qty: float = Field(1, gt=0, le=100)
+    sum: float | None = Field(None, ge=0)  # пусто — цена × количество, без скидки
+
+
+class VisitIn(BaseModel):
+    patient_id: str | None = None  # пациент уже есть в базе: имя и пол берём оттуда
+    last_name: str = ""
+    first_name: str = ""
+    gender: Literal["F", "M", "unknown"] = "unknown"
+    visit_date: date
+    doctor: str
+    comment: str = Field("", max_length=2000)
+    author: str = Field("Сайт", max_length=60)
+    items: list[VisitItemIn] = Field(default_factory=list, max_length=50)
+
+
+@app.post("/visits")
+def add_visit(v: VisitIn):
+    """Визит, который врач ввёл на сайте: та же запись в базу, что у загрузки .xls, и тот же пересчёт."""
+    if repo.source() != "db":
+        raise HTTPException(400, "Нет базы: визиты сохраняются только в data/ilfa.db")
+    if v.visit_date > date.today():
+        raise HTTPException(400, "Дата визита ещё не наступила")
+    if v.patient_id:
+        p = repo.table("patients").set_index("patient_id")
+        if v.patient_id not in p.index:
+            raise HTTPException(404, "Пациент не найден")
+        last_name, first_name, gender = p.loc[v.patient_id, ["last_name", "first_name", "gender"]]
+    else:
+        last_name, first_name, gender = " ".join(v.last_name.split()), " ".join(v.first_name.split()), v.gender
+        if not last_name or not first_name:
+            raise HTTPException(400, "Укажите фамилию и имя пациента")
+    doctor = {num: name for name, num in doctor_ids().items()}.get(v.doctor)
+    if not doctor:
+        raise HTTPException(400, f"Нет такого врача: {v.doctor}")
+    catalog = service_catalog()
+    items = []
+    for i in v.items:
+        if i.service not in catalog:
+            raise HTTPException(400, f"Нет такой услуги в справочнике: {i.service}")
+        name, price = catalog[i.service]
+        amount = price * i.qty if i.sum is None else i.sum
+        items.append({"visit_id": None, "service_name": name, "category": None, "doctor": doctor,
+                      "qty": i.qty, "price": price, "sum": amount, "discount": max(price * i.qty - amount, 0.0)})
+    visit = {"visit_id": None, "visit_date": v.visit_date, "patient_id": make_patient_id(last_name, first_name),
+             "last_name": last_name, "first_name": first_name, "gender": gender, "author": v.author,
+             "comment": " ".join(v.comment.split()), "total_sum": sum(i["sum"] for i in items),
+             "has_services": bool(items), "source_file": "сайт"}
+    save_visits([(visit, items)])
+    compute_segments(repo.engine())  # как после загрузки .xls: новый визит меняет сегмент, LTV и поводы
+    build_offers(repo.engine())
+    repo.invalidate()
+    return {"visit_id": visit["visit_id"], "patient_id": visit["patient_id"], "total_sum": visit["total_sum"]}
 
 
 @app.get("/charts")
