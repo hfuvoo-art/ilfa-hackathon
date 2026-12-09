@@ -87,6 +87,19 @@ def load(source, report_date=None):
             + "\n".join(errors)
         )
 
+    new_visits, visits, items, patients = save_visits(list(incoming.values()), report_date)
+    revenue = fsum(item["sum"] for item in items)
+    print(f"Файлов обработано {len(paths)}, новых визитов {len(new_visits)}, "
+          f"пропущено известных {len(paths) - len(new_visits)}, с ошибками 0.")
+    print(f"В базе визитов {len(visits)}, строк услуг {len(items)}, "
+          f"пациентов {len(patients)}, выручка {revenue:.2f} ₽.")
+
+
+def save_visits(incoming, report_date=None):
+    """Записать визиты [(visit, items), ...] в базу и пересчитать витрину пациентов.
+    Общая часть для загрузки .xls и для визита, введённого на сайте. Визит с visit_id = None
+    получает следующий свободный номер внутри той же транзакции. Возвращает новые визиты,
+    все визиты, все строки услуг и всех пациентов."""
     engine = create_engine(os.environ.get("DATABASE_URL", "sqlite:///data/ilfa.db"))
     if engine.dialect.name != "sqlite" or engine.url.database in (None, "", ":memory:"):
         raise ValueError("Для локальной загрузки нужен URL SQLite с путём к файлу.")
@@ -102,8 +115,13 @@ def load(source, report_date=None):
             existing = set(connection.exec_driver_sql("SELECT visit_id FROM visits").scalars())
             new_visits = []
             new_items = []
-            for visit_id, (visit, items) in incoming.items():
-                if visit_id not in existing:
+            for visit, items in incoming:
+                if visit["visit_id"] is None:  # визит с сайта: номер выдаёт база
+                    visit["visit_id"] = max(existing, default=0) + 1
+                    for item in items:
+                        item["visit_id"] = visit["visit_id"]
+                if visit["visit_id"] not in existing:
+                    existing.add(visit["visit_id"])
                     new_visits.append(visit)
                     new_items.extend(items)
             write_rows(connection, "visits", new_visits)
@@ -158,11 +176,7 @@ def load(source, report_date=None):
         for table in tables:
             (Path(tmp) / f"{table}.csv").replace(output_dir / f"{table}.csv")
 
-    revenue = fsum(item["sum"] for item in items)
-    print(f"Файлов обработано {len(paths)}, новых визитов {len(new_visits)}, "
-          f"пропущено известных {len(paths) - len(new_visits)}, с ошибками 0.")
-    print(f"В базе визитов {len(visits)}, строк услуг {len(items)}, "
-          f"пациентов {len(patients)}, выручка {revenue:.2f} ₽.")
+    return new_visits, visits, items, patients
 
 
 if __name__ == "__main__":

@@ -22,6 +22,9 @@ services:
     environment:
       API_URL: http://api:8000
       APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_PASSWORD_RUKOVODITEL: ${APP_PASSWORD_RUKOVODITEL:-}
+      APP_PASSWORD_MARKETOLOG: ${APP_PASSWORD_MARKETOLOG:-}
+      APP_PASSWORD_VRACH: ${APP_PASSWORD_VRACH:-}
     ports:
       - "8501:8501"
     depends_on:

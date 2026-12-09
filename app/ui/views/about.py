@@ -71,7 +71,7 @@ for i, t in enumerate(active):
             with st.expander(f"Пример: {CHANNELS.get(ex['channel'], ex['channel'])}, тон «{TONES.get(ex['tone'], ex['tone'])}»"):
                 st.caption(ex["reason"])
                 st.code(ex["text"], language=None, wrap_lines=True)
-        if st.button("Показать в очереди", key=f"open_{t}", use_container_width=True):
+        if "calls" in st.session_state.get("allowed", ["calls"]) and st.button("Показать в очереди", key=f"open_{t}", use_container_width=True):
             st.session_state["calls_trigger"] = t  # фильтр «Повод» на экране очереди
             st.switch_page("views/calls.py")
 idle = [TRIGGERS.get(t, t) for t in ABOUT if not by_trigger.get(t)]
