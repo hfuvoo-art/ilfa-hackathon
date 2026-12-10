@@ -65,11 +65,13 @@ def invalidate():
 def memo(key: str, fn):
     """Значение, посчитанное по таблицам (например, номера врачей), живёт до изменения базы — как кэш таблиц."""
     cached = _fresh()
-    if cached and key in _cache["memo"]:
-        return _cache["memo"][key]
+    # Сохраняем в кэш этой версии, даже если во время расчёта база успела измениться.
+    values = _cache["memo"]
+    if cached and key in values:
+        return values[key]
     value = fn()
     if cached:
-        _cache["memo"][key] = value
+        values[key] = value
     return value
 
 

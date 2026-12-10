@@ -10,7 +10,29 @@ function loadPlotly() {
   return plotly
 }
 
-export function Plot({ traces, layout, label, dark }) {
+export function Plot(props) {
+  const slot = useRef(null)
+  const [visible, setVisible] = useState(false)
+  useEffect(() => {
+    if (!window.IntersectionObserver) {
+      setVisible(true)
+      return
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setVisible(true)
+        observer.disconnect()
+      }
+    }, { rootMargin: '180px 0px' })
+    observer.observe(slot.current)
+    return () => observer.disconnect()
+  }, [])
+  return <div ref={slot} style={{ minHeight: props.layout.height }}>
+    {visible && <VisiblePlot {...props} />}
+  </div>
+}
+
+function VisiblePlot({ traces, layout, label, dark }) {
   const target = useRef(null)
   const chart = useRef(null)
   const [status, setStatus] = useState('loading')
@@ -32,10 +54,15 @@ export function Plot({ traces, layout, label, dark }) {
           width: undefined, autosize: true, separators: ', ',
           font: { color: foreground, family: 'Inter, system-ui, sans-serif', size: 12 },
           paper_bgcolor: 'transparent', plot_bgcolor: 'transparent',
-        }, { displayModeBar: false, responsive: true, locale: 'ru' })
+        }, { displayModeBar: false, responsive: false, locale: 'ru' })
         if (!active) return
+        let width = element.clientWidth
         observer = new ResizeObserver(() => {
-          if (element.clientWidth) library.Plots.resize(element).catch(() => {})
+          const next = element.clientWidth
+          if (next && next !== width) {
+            width = next
+            library.Plots.resize(element).catch(() => {})
+          }
         })
         observer.observe(element)
         setStatus('ready')

@@ -27,9 +27,12 @@ export const TAGS = {
   thinking: 'думает',
 }
 export const GENDERS = { unknown: 'не указан', F: 'женский', M: 'мужской' }
-export const number = (value) => value == null ? '—' : new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 }).format(value)
+const integerFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 })
+const millionsFormat = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+
+export const number = (value) => value == null ? '—' : integerFormat.format(value)
 export const rub = (value) => value == null ? '—' : Math.abs(value) >= 1e6
-  ? new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value / 1e6) + ' млн ₽'
+  ? millionsFormat.format(value / 1e6) + ' млн ₽'
   : number(value) + ' ₽'
 export const money = (value) => value == null ? '—' : number(value) + ' ₽'
 export const percent = (part, total = 1) => total ? number(100 * part / total) + '%' : '—'

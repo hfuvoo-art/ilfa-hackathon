@@ -37,19 +37,25 @@ function exportSegment(rows, segment) {
 
 function SegmentExport({ segments }) {
   const [selected, setSelected] = useState('')
-  const segment = selected || segments[0].segment
-  const rows = useApi('/patients', { segment, limit: 5000 })
+  const current = segments.find(row => row.segment === selected) || segments[0]
+  const segment = current.segment
+  const count = Math.min(5000, current.patients)
+  const download = useMutation({
+    mutationFn: async selectedSegment => {
+      const rows = await api('/patients', { params: { segment: selectedSegment, limit: 5000 } })
+      exportSegment(rows, selectedSegment)
+    },
+  })
   return <Panel title="Выгрузка сегмента для рассылки">
     <div className="export-row">
-      <Field label="Сегмент"><select value={segment} onChange={(event) => setSelected(event.target.value)}>
+      <Field label="Сегмент"><select value={segment} disabled={download.isPending} onChange={(event) => { setSelected(event.target.value); download.reset() }}>
         {segments.map(({ segment }) => <option key={segment}>{segment}</option>)}
       </select></Field>
-      <Pending queries={[rows]}>
-        <button className="button primary" onClick={() => exportSegment(rows.data, segment)} disabled={!rows.data?.length}>
-          <Download size={17} />Скачать CSV
-        </button>
-      </Pending>
-      {rows.data && <span className="muted">Пациентов в файле · {number(rows.data.length)}</span>}
+      <button className="button primary" onClick={() => download.mutate(segment)} disabled={!count || download.isPending}>
+        <Download size={17} />{download.isPending ? 'Готовим CSV…' : 'Скачать CSV'}
+      </button>
+      <span className="muted">Пациентов в файле · {number(count)}</span>
+      {download.isError && <Notice tone="error">{download.error.message}</Notice>}
     </div>
     <p className="muted">Файл в UTF-8 открывается в Excel. В исходной выгрузке клиники телефонов нет.</p>
   </Panel>

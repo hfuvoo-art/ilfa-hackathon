@@ -30,23 +30,26 @@ export function ParallaxBackground() {
     const compact = matchMedia('(max-width: 860px)')
     let height = 1
     let strength = 1
+    let shapes = []
 
     function render() {
       const scroll = reduced ? 0 : smoothScroll.get()
       const span = height + OFFSCREEN * 2
       const screens = scroll / height
-      for (const [index, shape] of SHAPES.entries()) {
+      for (const { element, shape } of shapes) {
         const start = height * shape.y / 100
         const offset = start - scroll * shape.speed * strength
         const wrapped = ((offset + OFFSCREEN) % span + span) % span - OFFSCREEN
         const angle = (shape.spin || 0) * screens * strength
         const scale = 1 + (shape.grow || 0) * Math.sin(screens * strength)
-        layer.children[index].style.transform = 'translate3d(0,' + (wrapped - start) + 'px,0) rotate(' + angle + 'deg) scale(' + scale + ')'
+        element.style.transform = 'translate3d(0,' + (wrapped - start) + 'px,0) rotate(' + angle + 'deg) scale(' + scale + ')'
       }
     }
 
     function reset() {
       height = Math.max(1, layer.clientHeight)
+      shapes = SHAPES.map((shape, index) => ({ shape, element: layer.children[index] }))
+        .filter(({ shape }) => !compact.matches || shape.mobile)
       strength = compact.matches ? 0.5 : 1
       render()
     }

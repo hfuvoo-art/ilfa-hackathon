@@ -53,13 +53,60 @@ docker compose up                                            # 6. приложе
 
 ## Стенд для жюри (Yandex Cloud)
 
-Адрес: https://153.51.181.142.sslip.io, вход по общему паролю (выдаёт администратор стенда). ВМ `ilfa-demo`, логин `ilfa`, ключ `~/.ssh/ilfa_yc` у Роберта. На сервере в `~/ilfa-hackathon/.env` только `APP_PASSWORD` и `SITE_ADDRESS`, ключа LLM нет. Caddy выдаёт HTTPS (Let's Encrypt) на 80/443; интерфейс открыт и на 8501, API — только внутри сервера.
+Роберт обновляет существующую ВМ Yandex Cloud. Прежняя ссылка сохранится, если за ВМ закреплён тот же публичный IP и в настройках Caddy указан прежний адрес. По документации команды стенд расположен по адресу:
 
-Обновить до свежего `main` (код скачивается архивом с GitHub, `.env` и `data/` не трогаются), с Mac:
-```bash
-ssh -i ~/.ssh/ilfa_yc ilfa@153.51.181.142 'cd ~/ilfa-hackathon && curl -sL https://codeload.github.com/hfuvoo-art/ilfa-hackathon/tar.gz/main | tar -xz --strip-components=1 && sudo docker compose build && sudo docker compose --profile stand up -d'
+```text
+https://153.51.181.142.sslip.io
 ```
-Если ssh не подключается с первого раза — повторить; через VPN сервер может не отвечать.
+
+После слияния PR в основную ветку проверьте в консоли Yandex Cloud, что ВМ включена и IP совпадает. Перед обновлением сделайте резервную копию данных и конфигурации стенда (например, согласованный снимок диска). Подключение с компьютера Роберта:
+
+```sh
+ssh -i ~/.ssh/ilfa_yc ilfa@153.51.181.142
+```
+
+На сервере откройте существующий файл настроек:
+
+```sh
+cd ~/ilfa-hackathon
+nano .env
+```
+
+Сохраните текущее значение SITE_ADDRESS. Для руководителя подходит действующий APP_PASSWORD. Для маркетолога и врача задайте отдельные пароли в APP_PASSWORD_MARKETOLOG и APP_PASSWORD_VRACH. На публичном стенде должен быть настроен хотя бы один пароль. Откройте в правилах сети входящие TCP 80 и 443 для Caddy, ограничьте внешний доступ к 8501, чтобы пользователи входили по HTTPS.
+
+На существующем стенде код обновляется архивом GitHub из основной ветки. При сборке действующие контейнеры продолжают обслуживать запросы. Команды выполняются на ВМ:
+
+```bash
+(
+  set -eu
+  cd ~/ilfa-hackathon
+  test -s .env
+  test -s data/ilfa.db
+  archive=$(mktemp)
+  trap 'rm -f "$archive"' EXIT
+  curl -fLsS --retry 2 https://codeload.github.com/hfuvoo-art/ilfa-hackathon/tar.gz/main -o "$archive"
+  tar -tzf "$archive" > /dev/null
+  tar -xzf "$archive" --strip-components=1 --exclude='*/.env' --exclude='*/data' --exclude='*/data/*'
+  sudo docker compose --profile stand config -q
+  sudo docker compose build api ui
+  sudo docker compose --profile stand up -d api ui caddy
+  sudo docker compose --profile stand ps
+)
+```
+
+Проверьте ответ API через HTTPS:
+
+```sh
+curl -fsS --retry 5 --retry-all-errors https://153.51.181.142.sslip.io/api/health
+curl -fsS https://153.51.181.142.sslip.io/api/auth/session
+```
+
+Первый ответ должен показать статус ok и источник db. Второй без входа должен показать required со значением true и пустую роль. Откройте прежнюю ссылку в приватном окне, проверьте вход трёх ролей, очередь и графики. При ошибке посмотрите состояние и журнал:
+
+```sh
+sudo docker compose --profile stand ps
+sudo docker compose --profile stand logs --tail=80 api ui caddy
+```
 
 Удалить учебные отметки звонков перед показом (таблица `contacts`, действие необратимо — делать только по согласию команды):
 ```bash
