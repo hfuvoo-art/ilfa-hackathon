@@ -10,21 +10,20 @@ services:
     environment:
       DATABASE_URL: sqlite:////app/data/ilfa.db
       LLM_API_KEY: ${LLM_API_KEY:-}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_PASSWORD_RUKOVODITEL: ${APP_PASSWORD_RUKOVODITEL:-}
+      APP_PASSWORD_MARKETOLOG: ${APP_PASSWORD_MARKETOLOG:-}
+      APP_PASSWORD_VRACH: ${APP_PASSWORD_VRACH:-}
     volumes:
       - ./data:/app/data
     ports:
       - "127.0.0.1:8000:8000"  # API снаружи закрыт, к нему ходит только интерфейс
 
   ui:
-    build: .
-    command: streamlit run app/ui/Home.py --server.address 0.0.0.0 --server.port 8501
+    build: ./app/ui
     restart: unless-stopped
     environment:
-      API_URL: http://api:8000
-      APP_PASSWORD: ${APP_PASSWORD:-}
-      APP_PASSWORD_RUKOVODITEL: ${APP_PASSWORD_RUKOVODITEL:-}
-      APP_PASSWORD_MARKETOLOG: ${APP_PASSWORD_MARKETOLOG:-}
-      APP_PASSWORD_VRACH: ${APP_PASSWORD_VRACH:-}
+      NO_PROXY: ${NO_PROXY:+${NO_PROXY},}api
     ports:
       - "8501:8501"
     depends_on:
@@ -37,6 +36,7 @@ services:
     restart: unless-stopped
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+      NO_PROXY: ${NO_PROXY:+${NO_PROXY},}ui
     ports:
       - "80:80"
       - "443:443"

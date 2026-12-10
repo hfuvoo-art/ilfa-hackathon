@@ -18,12 +18,13 @@ from pathlib import Path
 from typing import Literal
 
 import pandas as pd
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from analytics.charts import build_charts
 from analytics.segments import compute_segments
 from app import config, repository as repo
+from app.api.auth import require_access, router as auth_router
 from etl.ids import make_patient_id
 from etl.load import load, save_visits
 from offers.build import build as build_offers
@@ -31,6 +32,7 @@ from offers.rules import is_child_patient
 from offers.templates import render_template, variant_count
 
 app = FastAPI(title="Ilfa — маркетинг, который помнит каждого пациента", version="0.1.0")
+app.include_router(auth_router)
 
 INBOX = config.ROOT / "data" / "inbox"
 
@@ -106,11 +108,13 @@ def health():
     return {"status": "ok", "source": repo.source()}
 
 
-@app.get("/stats")
+@app.get("/stats", dependencies=[Depends(require_access())])
 def stats():
     v, p, it = repo.table("visits"), repo.table("patients"), repo.table("visit_items")
+    source = repo.source()
     return {
-        "source": repo.source(),
+        "source": source,
+        "demo": source == "fixtures" or os.getenv("APP_DEMO_DATA") == "1",
         "visits": len(v),
         "patients": len(p),
         "service_lines": len(it),
@@ -120,7 +124,7 @@ def stats():
     }
 
 
-@app.get("/segments")
+@app.get("/segments", dependencies=[Depends(require_access("segments"))])
 def segments():
     p = repo.table("patients")
     if p.empty or "segment" not in p or p["segment"].isna().all():
@@ -131,7 +135,7 @@ def segments():
     return records(g.round(2))
 
 
-@app.get("/patients")
+@app.get("/patients", dependencies=[Depends(require_access("patient"))])
 def patients(segment: str | None = None, trigger: str | None = None, q: str | None = None,
              limit: int = Query(100, le=5000)):
     p = repo.table("patients")
@@ -146,7 +150,7 @@ def patients(segment: str | None = None, trigger: str | None = None, q: str | No
     return records(p.sort_values("revenue", ascending=False).head(limit))
 
 
-@app.get("/patients/{patient_id}")
+@app.get("/patients/{patient_id}", dependencies=[Depends(require_access("patient"))])
 def patient_card(patient_id: str):
     p = repo.table("patients")
     row = p[p["patient_id"] == patient_id]
@@ -170,7 +174,7 @@ def patient_card(patient_id: str):
             "contacts": records(repo.contacts(patient_id))}
 
 
-@app.get("/patients/{patient_id}/offers")
+@app.get("/patients/{patient_id}/offers", dependencies=[Depends(require_access("patient"))])
 def patient_offers(patient_id: str):
     o = repo.table("offers")
     if o.empty:
@@ -179,7 +183,7 @@ def patient_offers(patient_id: str):
     return records(personalize(o, repo.table("patients")))
 
 
-@app.get("/patients/{patient_id}/offers/{offer_id}/variant")
+@app.get("/patients/{patient_id}/offers/{offer_id}/variant", dependencies=[Depends(require_access("patient"))])
 def offer_variant(patient_id: str, offer_id: str, n: int = 0):
     """Другой шаблонный вариант текста оффера (без нейросети). Вариант 0 — исходный шаблон.
     Дату события берём из reason (offers.build пишет её туда же), признак ребёнка — так же, как offers.build."""
@@ -198,7 +202,7 @@ def offer_variant(patient_id: str, offer_id: str, n: int = 0):
     return {"text": texts["text"].iloc[0], "variant": n % count, "variants": count}
 
 
-@app.post("/patients/{patient_id}/offers/regenerate")
+@app.post("/patients/{patient_id}/offers/regenerate", dependencies=[Depends(require_access("patient"))])
 def regenerate(patient_id: str):
     """Перегенерация текста. Заработает, когда offers/ предоставит функцию regenerate(patient_id)."""
     try:
@@ -211,7 +215,7 @@ def regenerate(patient_id: str):
     return patient_offers(patient_id)
 
 
-@app.get("/calls")
+@app.get("/calls", dependencies=[Depends(require_access("calls"))])
 def calls(segment: str | None = None, trigger: str | None = None, doctor: str | None = None,
           limit: int = Query(50, le=1000)):
     """Список «Кому позвонить сегодня»: лучший оффер на пациента, по убыванию приоритета."""
@@ -256,14 +260,36 @@ class ContactIn(BaseModel):
     note: str | None = None
 
 
-@app.post("/contacts")
+@app.post("/contacts", dependencies=[Depends(require_access("calls"))])
 def add_contact(c: ContactIn):
     return records(pd.DataFrame([repo.add_contact(c.patient_id, c.result, c.offer_id, c.note)]))[0]
 
 
-@app.get("/contacts")
+@app.get("/contacts", dependencies=[Depends(require_access("results"))])
 def list_contacts(patient_id: str | None = None):
     return records(repo.contacts(patient_id))
+
+
+@app.get("/analytics/calls", dependencies=[Depends(require_access("analytics"))])
+def call_metrics():
+    """Сводка для графиков без журнала контактов и карточек пациентов."""
+    latest = repo.contacts().drop_duplicates("patient_id")
+    called = latest.loc[latest["result"] != "call_back"]
+    booked = called.loc[called["result"] == "booked", ["patient_id", "offer_id"]]
+    offers = repo.table("offers")
+    value = 0.0
+    if len(offers) and len(booked):
+        value = float(booked.merge(offers, on=["patient_id", "offer_id"])["expected_value"].sum())
+    return {"called": len(called), "booked": len(booked), "expected_value": value}
+
+
+@app.get("/about/examples", dependencies=[Depends(require_access("about"))])
+def trigger_examples():
+    """Один пример текста на повод для справки."""
+    examples = {}
+    for offer in calls(limit=1000):
+        examples.setdefault(offer["trigger"], {key: offer[key] for key in ("channel", "tone", "reason", "text")})
+    return examples
 
 
 class SettingsIn(BaseModel):
@@ -274,18 +300,18 @@ class SettingsIn(BaseModel):
     margin: int | None = Field(None, ge=10, le=80)
 
 
-@app.get("/settings")
+@app.get("/settings", dependencies=[Depends(require_access("calls", "plan"))])
 def get_settings():
     """Настройки клиники, общие для всех: контактов в день, минут на пациента, ставка администратора, маржа."""
     return repo.settings()
 
 
-@app.post("/settings")
+@app.post("/settings", dependencies=[Depends(require_access("plan"))])
 def set_settings(s: SettingsIn):
     return repo.save_settings(**s.model_dump(exclude_none=True))
 
 
-@app.post("/upload")
+@app.post("/upload", dependencies=[Depends(require_access("upload"))])
 async def upload(files: list[UploadFile] = File(...)):
     """Принять новые .xls в data/inbox/ и загрузить их в базу загрузчиком etl."""
     # Каждая загрузка — в свою папку, чтобы битый файл не мешал следующим загрузкам
@@ -326,7 +352,7 @@ def service_catalog() -> dict[str, tuple[str, float]]:
     return repo.memo("service_catalog", build)
 
 
-@app.get("/visit-form")
+@app.get("/visit-form", dependencies=[Depends(require_access("visit"))])
 def visit_form():
     """Списки для формы «Новый визит»: услуги с ценой и врачи (под номерами, как везде в API)."""
     return {
@@ -353,7 +379,7 @@ class VisitIn(BaseModel):
     items: list[VisitItemIn] = Field(default_factory=list, max_length=50)
 
 
-@app.post("/visits")
+@app.post("/visits", dependencies=[Depends(require_access("visit"))])
 def add_visit(v: VisitIn):
     """Визит, который врач ввёл на сайте: та же запись в базу, что у загрузки .xls, и тот же пересчёт."""
     if repo.source() != "db":
@@ -392,7 +418,7 @@ def add_visit(v: VisitIn):
     return {"visit_id": visit["visit_id"], "patient_id": visit["patient_id"], "total_sum": visit["total_sum"]}
 
 
-@app.get("/charts")
+@app.get("/charts", dependencies=[Depends(require_access("analytics"))])
 def charts():
     """Восемь графиков аналитики (Plotly JSON). Только на реальной базе."""
     if repo.source() != "db":
@@ -402,7 +428,7 @@ def charts():
             for name, fig in build_charts(repo.engine()).items()}
 
 
-@app.get("/meta")
+@app.get("/meta", dependencies=[Depends(require_access())])
 def meta():
     """Значения для фильтров интерфейса."""
     p, o = repo.table("patients"), repo.table("offers")
