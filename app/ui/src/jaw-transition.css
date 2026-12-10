@@ -1,0 +1,265 @@
+.jaw-transition {
+  --jaw-teeth: clamp(64px, 10vw, 132px);
+  --jaw-bite: calc(var(--jaw-teeth) * .28);
+  --jaw-gum: #a8c7e8;
+  --jaw-gum-light: #cfe1f3;
+  --jaw-gum-edge: #8fb3d9;
+  --jaw-tooth: #fff;
+  --jaw-tooth-base: #dceaf5;
+  --jaw-edge: #a8c7e8;
+  --jaw-shine: #fff;
+  --jaw-mouth: #2e4a68;
+  --jaw-mouth-deep: #162a40;
+  --jaw-relief: .75;
+  --tool-metal: #f4f7fa;
+  --tool-dark: #b9cbdd;
+  --tool-grip: #a8c7e8;
+  --tool-edge: #6f93ba;
+  --tool-mirror: #cfe1f3;
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  contain: strict;
+}
+
+[data-theme='dark'] .jaw-transition {
+  --jaw-gum: #2a3644;
+  --jaw-gum-light: #3a4a5c;
+  --jaw-gum-edge: #4c6683;
+  --jaw-tooth: #dce3ea;
+  --jaw-tooth-base: #a9bbcd;
+  --jaw-edge: #6f8aa6;
+  --jaw-shine: #f4f7fa;
+  --jaw-mouth: #0e1620;
+  --jaw-mouth-deep: #060a10;
+  --jaw-relief: .22;
+  --tool-metal: #d3dce5;
+  --tool-dark: #7f93a8;
+  --tool-grip: #4c6683;
+  --tool-edge: #a9bbcd;
+  --tool-mirror: #3a4a5c;
+}
+
+.jaw-mouth {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(120% 60% at 50% 50%, var(--jaw-mouth-deep), var(--jaw-mouth) 70%);
+}
+
+.ilfa-jaw {
+  position: absolute;
+  inset-inline: 0;
+  height: calc(50% + var(--jaw-teeth) / 2);
+  display: flex;
+  flex-direction: column;
+  transform: translateY(var(--jaw-closed));
+  pointer-events: none;
+}
+.ilfa-jaw-t { top: 0; --jaw-off: -100%; --jaw-dir: -1; }
+.ilfa-jaw-b { bottom: 0; flex-direction: column-reverse; --jaw-off: 100%; --jaw-dir: 1; }
+.ilfa-jaw { --jaw-closed: calc(var(--jaw-bite) * var(--jaw-dir)); }
+
+[data-phase='closing'] .ilfa-jaw { animation: jaw-close var(--jaw-close-time) both; }
+[data-phase='closing'] .jaw-mouth { animation: mouth-close var(--jaw-close-time) both; }
+[data-phase='closed'] .ilfa-jaw { animation: jaw-contact 120ms ease-out both; }
+[data-phase='opening'] .ilfa-jaw { animation: jaw-open var(--jaw-open-time) cubic-bezier(.22, 1, .36, 1) both; }
+[data-phase='opening'] .jaw-mouth { animation: mouth-open var(--jaw-open-time) ease-out both; }
+[data-phase='closed'] .jaw-tooth { animation: tooth-wave 145ms var(--tooth-delay) ease-out both; }
+
+@keyframes jaw-close {
+  0% { transform: translateY(var(--jaw-off)); animation-timing-function: cubic-bezier(.22, 1, .36, 1); }
+  28% { transform: translateY(calc(var(--jaw-off) - (var(--jaw-teeth) * .9 * var(--jaw-dir)))); animation-timing-function: ease-in-out; }
+  46% { transform: translateY(calc(var(--jaw-off) - ((var(--jaw-teeth) * .9 - 12px) * var(--jaw-dir)))); animation-timing-function: cubic-bezier(.55, 0, .9, .4); }
+  100% { transform: translateY(var(--jaw-closed)); }
+}
+@keyframes jaw-contact {
+  0%, 100% { transform: translateY(var(--jaw-closed)); }
+  36% { transform: translateY(calc(var(--jaw-closed) - 7px * var(--jaw-dir))); }
+}
+@keyframes jaw-open {
+  from { transform: translateY(var(--jaw-closed)); }
+  to { transform: translateY(var(--jaw-off)); }
+}
+@keyframes mouth-close { 0%, 57% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes mouth-open { from { opacity: 1; } 65%, 100% { opacity: 0; } }
+@keyframes tooth-wave { 0%, 100% { transform: translateY(0); } 48% { transform: translateY(2.5px); } }
+
+.ilfa-gum { position: relative; flex: 1; overflow: hidden; }
+/* Нёбо: гладкий светлый купол над верхними зубами — вогнутый (тень сверху, свет снизу) и с влажным бликом */
+.ilfa-jaw-t .ilfa-gum::before {
+  content: ""; position: absolute; left: 12%; right: 12%; top: 14%; height: 150%; border-radius: 50%;
+  background:
+    radial-gradient(18% 10% at 36% 22%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(70% 55% at 50% 62%, color-mix(in srgb, var(--jaw-gum-light) 75%, #FFFFFF), var(--jaw-gum-light) 45%,
+      color-mix(in srgb, var(--jaw-gum) 65%, var(--jaw-gum-edge)) 100%);
+  box-shadow: inset 0 26px 46px -18px color-mix(in srgb, var(--jaw-gum-edge) 75%, transparent),
+    inset 0 -30px 50px -20px rgba(255, 255, 255, 0.45);
+  opacity: calc(0.45 + var(--jaw-relief) * 0.55);
+}
+/* Язык: мягкий бугор у нижних зубов, бороздка посередине и влажный блик */
+.ilfa-jaw-b .ilfa-gum::before {
+  content: ""; position: absolute; left: 14%; right: 14%; top: 10%; height: 130%;
+  border-radius: 50% 50% 0 0 / 34% 34% 0 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--jaw-gum-edge) 70%, transparent), rgba(0, 0, 0, 0)) 50% 14% / 4px 42% no-repeat,
+    radial-gradient(16% 9% at 62% 14%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 100%),
+    radial-gradient(60% 45% at 50% 18%, color-mix(in srgb, var(--jaw-gum-light) 70%, #FFFFFF), var(--jaw-gum-light) 55%,
+      color-mix(in srgb, var(--jaw-gum) 70%, var(--jaw-gum-edge)) 100%);
+  box-shadow: inset 0 14px 30px -10px rgba(255, 255, 255, 0.5), 0 -2px 0 color-mix(in srgb, var(--jaw-gum-edge) 60%, transparent);
+  opacity: calc(0.4 + var(--jaw-relief) * 0.6);
+}
+/* Края экрана — щёки: округлые тени по бокам и светлые складки-дуги, уходящие за край. Сверху и снизу зеркально */
+.ilfa-gum::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(closest-side, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.26) 91%, rgba(255, 255, 255, 0) 98%) -24% 100% / 42% 230% no-repeat,
+    radial-gradient(closest-side, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.26) 91%, rgba(255, 255, 255, 0) 98%) 124% 100% / 42% 230% no-repeat,
+    radial-gradient(30% 85% at 0 100%, color-mix(in srgb, var(--jaw-gum-edge) 75%, transparent), rgba(0, 0, 0, 0) 100%),
+    radial-gradient(30% 85% at 100% 100%, color-mix(in srgb, var(--jaw-gum-edge) 75%, transparent), rgba(0, 0, 0, 0) 100%);
+  opacity: calc(0.5 + var(--jaw-relief) * 0.5);
+}
+.ilfa-jaw-b .ilfa-gum::after {
+  background:
+    radial-gradient(closest-side, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.26) 91%, rgba(255, 255, 255, 0) 98%) -24% 0 / 42% 230% no-repeat,
+    radial-gradient(closest-side, rgba(255, 255, 255, 0) 84%, rgba(255, 255, 255, 0.26) 91%, rgba(255, 255, 255, 0) 98%) 124% 0 / 42% 230% no-repeat,
+    radial-gradient(30% 85% at 0 0, color-mix(in srgb, var(--jaw-gum-edge) 75%, transparent), rgba(0, 0, 0, 0) 100%),
+    radial-gradient(30% 85% at 100% 0, color-mix(in srgb, var(--jaw-gum-edge) 75%, transparent), rgba(0, 0, 0, 0) 100%);
+}
+
+/* Плавный переход к зубам: купол, язык и щёки растворяются у края десны, а у самых зубов десна ровно
+   --jaw-gum-light, как край десны в SVG. Иначе у ряда зубов видна полоса и купол обрывается резко */
+/* купол: его низ у зубов — на 57% его высоты (top 14%, height 150%): растворяем с 25% до 55% */
+.ilfa-jaw-t .ilfa-gum::before {
+  -webkit-mask-image: linear-gradient(180deg, #000 25%, transparent 55%); mask-image: linear-gradient(180deg, #000 25%, transparent 55%);
+}
+/* язык: у зубов его верх — растворяем верхнюю пятую часть */
+.ilfa-jaw-b .ilfa-gum::before {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 24%); mask-image: linear-gradient(180deg, transparent 0, #000 24%);
+}
+/* щёки (во всю высоту десны) растворяются у зубов */
+.ilfa-jaw-t .ilfa-gum::after {
+  -webkit-mask-image: linear-gradient(180deg, #000 55%, transparent 96%); mask-image: linear-gradient(180deg, #000 55%, transparent 96%);
+}
+.ilfa-jaw-b .ilfa-gum::after {
+  -webkit-mask-image: linear-gradient(0deg, #000 55%, transparent 96%); mask-image: linear-gradient(0deg, #000 55%, transparent 96%);
+}
+/* у самых зубов десна плавно приходит ровно к --jaw-gum-light (первый слой фона поверх прежних) */
+.ilfa-jaw-t .ilfa-gum {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 100%, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(90deg, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 0, rgba(0, 0, 0, 0) 16%,
+      rgba(0, 0, 0, 0) 84%, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 100%),
+    linear-gradient(180deg, color-mix(in srgb, var(--jaw-gum-edge) 45%, transparent), rgba(0, 0, 0, 0) 38%),
+    linear-gradient(180deg, var(--jaw-gum), var(--jaw-gum-light));
+}
+.ilfa-jaw-b .ilfa-gum {
+  background:
+    linear-gradient(0deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 0, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(90deg, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 0, rgba(0, 0, 0, 0) 16%,
+      rgba(0, 0, 0, 0) 84%, color-mix(in srgb, var(--jaw-gum-edge) 55%, transparent) 100%),
+    linear-gradient(0deg, color-mix(in srgb, var(--jaw-gum-edge) 45%, transparent), rgba(0, 0, 0, 0) 38%),
+    linear-gradient(0deg, var(--jaw-gum), var(--jaw-gum-light));
+}
+
+/* Тёмная тема: всё мягче и органичнее — едва заметный перелив цвета, приглушённые складки и блики */
+[data-theme="dark"] .ilfa-jaw-t .ilfa-gum {
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 100%, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(115deg, color-mix(in srgb, var(--jaw-gum) 82%, #6E6AA8) 0%, var(--jaw-gum) 50%,
+      color-mix(in srgb, var(--jaw-gum) 82%, #4F8C8F) 100%);
+}
+[data-theme="dark"] .ilfa-jaw-b .ilfa-gum {
+  background:
+    linear-gradient(0deg, rgba(0, 0, 0, 0) 70%, var(--jaw-gum-light) 100%),
+    radial-gradient(75% 60% at 50% 0, var(--jaw-gum-light) 0, rgba(0, 0, 0, 0) 72%),
+    linear-gradient(65deg, color-mix(in srgb, var(--jaw-gum) 82%, #4F8C8F) 0%, var(--jaw-gum) 50%,
+      color-mix(in srgb, var(--jaw-gum) 82%, #6E6AA8) 100%);
+}
+[data-theme="dark"] .ilfa-gum::after { opacity: 0.35; }
+[data-theme="dark"] .ilfa-jaw-t .ilfa-gum::before, [data-theme="dark"] .ilfa-jaw-b .ilfa-gum::before { opacity: 0.5; }
+[data-theme="dark"] .ilfa-jaw-b .ilfa-gum::before { box-shadow: inset 0 14px 30px -10px rgba(255, 255, 255, 0.25); } /* без контура у языка */
+
+.ilfa-jaw svg { position: relative; display: block; width: 100%; height: var(--jaw-teeth); flex: none; overflow: visible; }
+.ilfa-jaw .tooth-base { stop-color: var(--jaw-tooth-base); }
+.ilfa-jaw .tooth-tip { stop-color: var(--jaw-tooth); }
+.ilfa-jaw .tooth-line { fill: none; stroke: var(--jaw-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.ilfa-jaw .shine { fill: var(--jaw-shine); fill-opacity: .8; }
+.ilfa-jaw .gum { fill: var(--jaw-gum-light); }
+.ilfa-jaw .gum-edge { fill: none; stroke: var(--jaw-gum-edge); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+
+/* Инструменты выезжают к зубам в конце смыкания, затем уходят вместе с челюстями. */
+.jaw-tool {
+  --tool-height: clamp(100px, calc(50dvh - var(--jaw-teeth) * .72), 450px);
+  --tool-in: calc((50dvh - var(--tool-height) - var(--jaw-teeth) * .25) * var(--tool-dir));
+  --tool-away: calc(var(--tool-height) * -1.16 * var(--tool-dir));
+  --tool-dir: 1;
+  position: absolute;
+  top: 0;
+  left: calc(var(--tool-x) - var(--tool-height) / 10);
+  width: calc(var(--tool-height) / 5);
+  height: var(--tool-height);
+  transform: translateY(var(--tool-in)) rotate(var(--tool-angle));
+  transform-origin: 50% 0;
+  overflow: visible;
+}
+.jaw-tool.lower { --tool-dir: -1; top: auto; bottom: 0; transform-origin: 50% 100%; }
+.jaw-tool .grip, .jaw-tool .metal, .jaw-tool .metal-dark, .jaw-tool .mirror-face { stroke: var(--tool-edge); stroke-width: 1.2; }
+.jaw-tool .grip { fill: var(--tool-grip); }
+.jaw-tool .metal { fill: var(--tool-metal); }
+.jaw-tool .metal-dark { fill: var(--tool-dark); }
+.jaw-tool .mirror-face { fill: var(--tool-mirror); }
+.jaw-tool .notches, .jaw-tool .stem, .jaw-tool .highlight { fill: none; stroke-linecap: round; }
+.jaw-tool .notches { stroke: var(--tool-edge); stroke-width: 1.5; }
+.jaw-tool .stem { stroke: var(--tool-metal); stroke-width: 5; }
+.jaw-tool .stem.wide { stroke-width: 7; }
+.jaw-tool .stem.thin { stroke-width: 3; }
+.jaw-tool .highlight { stroke: var(--jaw-shine); stroke-width: 1.8; }
+
+[data-phase='closing'] .jaw-tool {
+  animation: tool-enter calc(var(--jaw-close-time) * .4) calc(var(--jaw-close-time) * .6 + var(--tool-delay) * .22) ease-out both;
+}
+[data-phase='closed'] .jaw-tool:is(.probe, .scaler) { animation: tool-touch var(--jaw-hold-time) ease-in-out both; }
+[data-phase='opening'] .jaw-tool { animation: tool-leave var(--jaw-open-time) cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes tool-enter {
+  0% { transform: translateY(var(--tool-away)) rotate(var(--tool-angle)); }
+  62% { transform: translateY(calc(var(--tool-in) + 10px * var(--tool-dir))) rotate(calc(var(--tool-angle) - 3deg)); }
+  82% { transform: translateY(calc(var(--tool-in) - 4px * var(--tool-dir))) rotate(calc(var(--tool-angle) + 2deg)); }
+  100% { transform: translateY(var(--tool-in)) rotate(var(--tool-angle)); }
+}
+@keyframes tool-touch {
+  0%, 100% { transform: translateY(var(--tool-in)) rotate(var(--tool-angle)); }
+  48%, 62% { transform: translateY(calc(var(--tool-in) + 15px * var(--tool-dir))) rotate(calc(var(--tool-angle) + 1deg)); }
+}
+@keyframes tool-leave {
+  from { transform: translateY(var(--tool-in)) rotate(var(--tool-angle)); }
+  to { transform: translateY(var(--tool-away)) rotate(var(--tool-angle)); }
+}
+
+.jaw-spark {
+  position: absolute;
+  width: 34px;
+  aspect-ratio: 1;
+  background: var(--jaw-shine);
+  translate: -50% -50%;
+  opacity: 0;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
+}
+.jaw-spark.first { left: 40%; top: calc(50% - var(--jaw-teeth) * .14); }
+.jaw-spark.second { left: 65%; top: calc(50% + var(--jaw-teeth) * .14); width: 25px; }
+[data-phase='closed'] .jaw-spark { animation: jaw-sparkle var(--jaw-hold-time) ease-out both; }
+@keyframes jaw-sparkle {
+  0%, 32% { opacity: 0; transform: scale(.1) rotate(-25deg); }
+  52% { opacity: 1; transform: scale(1.25) rotate(10deg); }
+  100% { opacity: 0; transform: scale(.6) rotate(45deg); }
+}
+
+@media (max-height: 420px) {
+  .jaw-tool { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jaw-transition { display: none; }
+}

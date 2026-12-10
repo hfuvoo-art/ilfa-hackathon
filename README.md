@@ -30,4 +30,4 @@
 cp .env.example .env
 docker compose up --build
 ```
-Интерфейс: http://localhost:8501, API: http://localhost:8000/docs. Без Docker: `make install`, затем `make api` и `make ui` в двух терминалах. Подробнее: [app/README.md](app/README.md).
+Интерфейс React открывается на http://localhost:8501, документация FastAPI — на http://localhost:8000/docs. Без Docker нужны Python 3.11+ и Node.js 22.12+. Выполните `make install`, затем запустите `make api` и `make ui` в двух терминалах. Подробнее: [app/README.md](app/README.md).

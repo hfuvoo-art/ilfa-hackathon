@@ -1,15 +1,15 @@
-# Локальный запуск без Docker. Нужен Python 3.11+.
+# Локальный запуск без Docker. Нужны Python 3.11+ и Node.js 22.12+.
 .PHONY: install api ui load offers segments up down
 
 install:
-	pip install -r app/requirements.txt
-	@for f in etl analytics offers; do [ -f $$f/requirements.txt ] && pip install -r $$f/requirements.txt || true; done
+	python -m pip install -r app/requirements.txt -r etl/requirements.txt -r analytics/requirements.txt -r offers/requirements.txt
+	npm --prefix app/ui ci
 
 api:
-	uvicorn app.api.main:app --reload --port 8000
+	python -m uvicorn app.api.main:app --reload --port 8000 $(if $(wildcard .env),--env-file .env)
 
 ui:
-	streamlit run app/ui/Home.py
+	npm --prefix app/ui run dev
 
 load:        # строит data/ilfa.db (скрипт data-инженера)
 	python -m etl.load data/raw/anonymized
