@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import {
@@ -7,12 +7,15 @@ import {
 } from 'lucide-react'
 import { api, useApi } from './api'
 import { date, number } from './format'
-import { Field, Notice, Pending } from './components'
+import { Notice, Pending } from './components'
 import { Calls } from './Calls'
 import { Patient } from './Patient'
 import { Analytics } from './Analytics'
 import { Results, Segments, Plan } from './Reports'
 import { About, Upload, Visit } from './Workspace'
+import { ParallaxBackground } from './ParallaxBackground'
+import { JawTransition, useJawNavigation } from './JawTransition'
+import { Login } from './Login'
 
 const SECTIONS = [
   ['Работа с пациентами', [
@@ -36,27 +39,6 @@ function ThemeButton({ dark, setDark }) {
   return <button className="icon-button" type="button" onClick={() => setDark(!dark)} title={label} aria-label={label}><Icon size={18} /></button>
 }
 
-function Login({ theme, onSuccess }) {
-  const [login, setLogin] = useState('')
-  const [password, setPassword] = useState('')
-  const auth = useMutation({ mutationFn: () => api('/auth/login', { body: { login, password } }), onSuccess })
-  useEffect(() => { document.title = 'Вход — Ильфа' }, [])
-  return <main className="login-shell">
-    <div className="login-theme">{theme}</div>
-    <div className="login-panel">
-      <div className="login-hero"><img src="/tooth.svg" alt="" /><strong>Ильфа</strong><p>Маркетинг, который помнит каждого пациента</p></div>
-      <form className="login-form" onSubmit={(event) => { event.preventDefault(); auth.mutate() }}>
-        <h1>Вход в сервис</h1>
-        <Field label="Логин"><input required autoComplete="username" value={login} onChange={(event) => setLogin(event.target.value)} /></Field>
-        <Field label="Пароль"><input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></Field>
-        {auth.isError && <Notice tone="error">{auth.error.message}</Notice>}
-        <button className="button primary" disabled={auth.isPending}>{auth.isPending ? 'Входим…' : 'Войти'}</button>
-        <small>Логин и пароль выдаёт руководитель. Если у вас нет доступа, напишите <a href="https://t.me/hfuvo" target="_blank" rel="noreferrer">@hfuvo</a>.</small>
-      </form>
-    </div>
-  </main>
-}
-
 function Shell({ session, theme, dark, onLogout }) {
   const location = useLocation()
   const [menuFor, setMenuFor] = useState(null)
@@ -66,7 +48,8 @@ function Shell({ session, theme, dark, onLogout }) {
   const id = location.pathname.replace(/^\/|\/$/g, '')
   const [section, entries] = SECTIONS.find(([, entries]) => entries.some(([key]) => key === id)) || []
   const Current = entries?.find(([key]) => key === id)?.[3]
-  useEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
+  const { phase, mainRef, onSectionClick } = useJawNavigation(location.pathname)
+  useLayoutEffect(() => { window.scrollTo(0, 0) }, [location.pathname])
   useEffect(() => {
     if (!mobileOpen) return
     const close = (event) => { if (event.key === 'Escape') setMenuFor(null) }
@@ -75,12 +58,18 @@ function Shell({ session, theme, dark, onLogout }) {
   }, [mobileOpen])
   if (!session.pages.includes(id) || !Current) return <Navigate to={'/' + session.pages[0]} replace />
 
+  function openSection(event, key) {
+    setMenuFor(null)
+    onSectionClick(event, '/' + key)
+  }
+
   return <div className="app-shell">
     <a className="skip-link" href="#main">К содержанию</a>
     {mobileOpen && <button className="nav-overlay" aria-label="Закрыть меню" onClick={() => setMenuFor(null)} />}
     <aside className={'sidebar' + (mobileOpen ? ' mobile-open' : '')} id="navigation">
       <div className="brand-row">
-        <Link className="brand" to={'/' + session.pages[0]} aria-label="Ильфа, главная"><img src={dark ? '/logo-dark.svg' : '/logo.svg'} alt="Ильфа" /></Link>
+        <Link className="brand" to={'/' + session.pages[0]} aria-label="Ильфа, главная"
+          onClick={(event) => openSection(event, session.pages[0])}><img src={dark ? '/logo-dark.svg' : '/logo.svg'} alt="Ильфа" /></Link>
         <button className="icon-button mobile-only" onClick={() => setMenuFor(null)} aria-label="Закрыть меню"><X size={20} /></button>
       </div>
       <nav aria-label="Разделы">
@@ -88,7 +77,7 @@ function Shell({ session, theme, dark, onLogout }) {
           const allowed = links.filter(([key]) => session.pages.includes(key))
           return allowed.length > 0 && <div className="nav-group" key={name}>
             <div className="nav-label">{name}</div>
-            {allowed.map(([key, label, Icon]) => <NavLink key={key} to={'/' + key} onClick={() => setMenuFor(null)}>
+            {allowed.map(([key, label, Icon]) => <NavLink key={key} to={'/' + key} onClick={(event) => openSection(event, key)}>
               <Icon size={17} />{label}
             </NavLink>)}
           </div>
@@ -102,6 +91,7 @@ function Shell({ session, theme, dark, onLogout }) {
       {logout.isError && <Notice tone="error">{logout.error.message}</Notice>}
     </aside>
     <div className="workspace">
+      <ParallaxBackground />
       <header className="topbar">
         <div className="top-context">
           <button className="icon-button mobile-only" aria-label="Открыть меню" aria-expanded={mobileOpen} aria-controls="navigation" onClick={() => setMenuFor(location.key)}><Menu size={21} /></button>
@@ -115,8 +105,11 @@ function Shell({ session, theme, dark, onLogout }) {
           {theme}
         </div>
       </header>
-      <main id="main" className="main-content"><Current key={id} session={session} stats={stats} dark={dark} /></main>
+      <main id="main" className="main-content" ref={mainRef} tabIndex={-1} aria-busy={Boolean(phase)}>
+        <Current key={id} session={session} stats={stats} dark={dark} />
+      </main>
     </div>
+    <JawTransition phase={phase} />
   </div>
 }
 
