@@ -1,71 +1,86 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Eye, EyeOff } from 'lucide-react'
+import { motion, useAnimate, useReducedMotion, useSpring } from 'motion/react'
 import { api } from './api'
 import { Field, Notice } from './components'
 import { ParallaxBackground } from './ParallaxBackground'
 import './login.css'
 
+const WORD_EASE = [0.22, 1, 0.36, 1]
+const TILT_SPRING = { stiffness: 220, damping: 18 }
+const SPARKS = Array.from({ length: 10 }, (_, index) => {
+  const angle = index * Math.PI / 5
+  const radius = 90 + (index % 3) * 18
+  return { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius }
+})
+
 function Words({ text, offset = 0 }) {
   return text.split(' ').map((word, index) => <Fragment key={index}>
     {index > 0 && ' '}
-    <span className="login-word"><span style={{ '--word-index': offset + index }}>{word}</span></span>
+    <span className="login-word"><motion.span initial={{ y: '110%' }} animate={{ y: 0 }}
+      transition={{ duration: 0.56, delay: (offset + index) * 0.038, ease: WORD_EASE }}>{word}</motion.span></span>
   </Fragment>)
 }
 
 function LoginHero() {
-  const tooth = useRef(null)
-  const body = useRef(null)
-  const jump = useRef(null)
+  const reduced = useReducedMotion()
+  const tiltX = useSpring(0, TILT_SPRING)
+  const tiltY = useSpring(0, TILT_SPRING)
+  const [body, animate] = useAnimate()
+  const dragged = useRef(false)
   const [burst, setBurst] = useState(0)
-  const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
-
-  function resetTilt() {
-    tooth.current.style.removeProperty('--tilt-x')
-    tooth.current.style.removeProperty('--tilt-y')
-  }
 
   function tilt(event) {
-    if (event.pointerType !== 'mouse' || reduced()) return
+    if (event.pointerType !== 'mouse' || reduced || dragged.current) return
     const { top, left, width, height } = event.currentTarget.getBoundingClientRect()
-    const x = (event.clientX - left) / width - 0.5
-    const y = (event.clientY - top) / height - 0.5
-    tooth.current.style.setProperty('--tilt-x', (-24 * y) + 'deg')
-    tooth.current.style.setProperty('--tilt-y', (24 * x) + 'deg')
+    tiltX.set(-24 * ((event.clientY - top) / height - 0.5))
+    tiltY.set(24 * ((event.clientX - left) / width - 0.5))
   }
 
+  function resetTilt() {
+    tiltX.set(0)
+    tiltY.set(0)
+  }
+
+  // Нажатие: зуб приседает, подпрыгивает с поворотом и приземляется; вокруг расходятся искры.
+  // После перетаскивания прыжок не нужен — зуб и так возвращается на место пружиной.
   function bounce() {
-    if (reduced()) return
-    jump.current?.cancel()
-    jump.current = body.current.animate([
-      { transform: 'none', offset: 0 },
-      { transform: 'translateY(8px) scale(1.12, .86)', offset: 0.18 },
-      { transform: 'translateY(-34px) rotate(-10deg) scale(.94, 1.1)', offset: 0.5 },
-      { transform: 'rotate(4deg) scale(1.04, .97)', offset: 0.8 },
-      { transform: 'none', offset: 1 },
-    ], { duration: 800, easing: 'ease-out' })
+    if (dragged.current) {
+      dragged.current = false
+      return
+    }
+    if (reduced) return
+    animate(body.current, {
+      y: [0, 8, -34, 0, 0],
+      rotate: [0, 0, -10, 4, 0],
+      scaleX: [1, 1.12, 0.94, 1.04, 1],
+      scaleY: [1, 0.86, 1.1, 0.97, 1],
+    }, { duration: 0.8, times: [0, 0.18, 0.5, 0.8, 1], ease: 'easeOut' })
     setBurst((value) => value + 1)
   }
 
   return <div className="login-hero" onPointerMove={tilt} onPointerLeave={resetTilt}>
-    <button type="button" className="login-tooth" aria-label="Анимировать зуб" ref={tooth} onClick={bounce}>
+    <motion.button type="button" className="login-tooth" aria-label="Анимировать зуб"
+      style={{ rotateX: tiltX, rotateY: tiltY }}
+      drag dragSnapToOrigin dragElastic={0.5} dragTransition={{ bounceStiffness: 260, bounceDamping: 12 }}
+      onDragStart={() => { dragged.current = true; resetTilt() }} onDragEnd={resetTilt}
+      whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.95 }} whileDrag={{ scale: 1.08, zIndex: 5 }}
+      onTap={bounce}>
       <span className="login-tooth-body" ref={body}><img src="/tooth.svg" alt="" draggable="false" /></span>
       {!!burst && <span className="login-tooth-burst" key={burst} aria-hidden="true">
-        <i className="login-tooth-ring" />
-        {Array.from({ length: 10 }, (_, index) => {
-          const angle = index * Math.PI / 5
-          const radius = 90 + (index % 3) * 18
-          return <i key={index} className="login-tooth-spark" style={{
-            '--spark-x': Math.cos(angle) * radius + 'px',
-            '--spark-y': Math.sin(angle) * radius + 'px',
-          }} />
-        })}
+        <motion.i className="login-tooth-ring" initial={{ opacity: 0.65, scale: 0.4 }} animate={{ opacity: 0, scale: 1.5 }}
+          transition={{ duration: 0.7, ease: 'easeOut' }} />
+        {SPARKS.map(({ x, y }, index) => <motion.i key={index} className="login-tooth-spark"
+          initial={{ x: 0, y: 0, scale: 0, opacity: 0 }} animate={{ x, y, scale: [0, 1, 0.35], opacity: [0, 1, 0] }}
+          transition={{ duration: 0.7, delay: 0.12, times: [0, 0.28, 1], ease: 'easeOut' }} />)}
       </span>}
-    </button>
+    </motion.button>
     <div className="login-hero-copy">
       <b><Words text="Маркетинг, который помнит каждого пациента" /></b>
       <h1><Words text="Ильфа" offset={5} /></h1>
-      <p>Кому позвонить сегодня, что предложить и как сказать — по истории визитов клиники.</p>
+      <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.4, delay: 0.52, ease: 'easeOut' }}>
+        Кому позвонить сегодня, что предложить и как сказать — по истории визитов клиники.</motion.p>
     </div>
   </div>
 }
