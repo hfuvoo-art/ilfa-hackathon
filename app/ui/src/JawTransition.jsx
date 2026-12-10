@@ -35,7 +35,7 @@ export function useJawNavigation(pathname) {
     return () => clearTimeout(timer)
   }, [transition, pathname, navigate])
 
-  function onSectionClick(event, to) {
+  function onSectionClick(event, to, preload) {
     if (event.defaultPrevented || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     if (transition) {
       event.preventDefault()
@@ -43,6 +43,7 @@ export function useJawNavigation(pathname) {
     }
     if (pathname === to || matchMedia('(prefers-reduced-motion: reduce)').matches) return
     event.preventDefault()
+    preload()
     setTransition({ from: pathname, to, phase: 'closing' })
   }
 

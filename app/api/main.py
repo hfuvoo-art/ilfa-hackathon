@@ -15,6 +15,7 @@ from contextlib import redirect_stdout
 from datetime import date, datetime
 from functools import lru_cache
 from pathlib import Path
+from threading import Lock
 from typing import Literal
 
 import pandas as pd
@@ -418,11 +419,19 @@ def add_visit(v: VisitIn):
     return {"visit_id": visit["visit_id"], "patient_id": visit["patient_id"], "total_sum": visit["total_sum"]}
 
 
+_charts_lock = Lock()
+
+
 @app.get("/charts", dependencies=[Depends(require_access("analytics"))])
 def charts():
     """Восемь графиков аналитики (Plotly JSON). Только на реальной базе."""
     if repo.source() != "db":
         return {}
+    with _charts_lock:
+        return repo.memo("charts", _chart_payload)
+
+
+def _chart_payload():
     # to_json экранирует кириллицу (\uXXXX), поэтому ФИО ищем в тексте с обычными буквами
     return {name: json.loads(hide_doctor(json.dumps(json.loads(fig.to_json()), ensure_ascii=False)))
             for name, fig in build_charts(repo.engine()).items()}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, NavLink, useLocation } from 'react-router-dom'
 import {
@@ -7,15 +7,37 @@ import {
 } from 'lucide-react'
 import { api, useApi } from './api'
 import { date, number } from './format'
-import { Notice, Pending } from './components'
-import { Calls } from './Calls'
-import { Patient } from './Patient'
-import { Analytics } from './Analytics'
-import { Results, Segments, Plan } from './Reports'
-import { About, Upload, Visit } from './Workspace'
+import { Loading, Notice, Pending } from './components'
 import { ParallaxBackground } from './ParallaxBackground'
 import { JawTransition, useJawNavigation } from './JawTransition'
 import { Login } from './Login'
+
+function page(load, name) {
+  const Screen = lazy(() => load().then(module => ({ default: module[name] })))
+  Screen.preload = load
+  return Screen
+}
+
+const reports = () => import('./Reports')
+const workspace = () => import('./Workspace')
+const Calls = page(() => import('./Calls'), 'Calls')
+const Patient = page(() => import('./Patient'), 'Patient')
+const Analytics = page(() => import('./Analytics'), 'Analytics')
+const Results = page(reports, 'Results')
+const Segments = page(reports, 'Segments')
+const Plan = page(reports, 'Plan')
+const About = page(workspace, 'About')
+const Upload = page(workspace, 'Upload')
+const Visit = page(workspace, 'Visit')
+
+class ScreenBoundary extends Component {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    if (this.state.failed) return <Notice tone="error">Не удалось открыть раздел. <button className="text-button" onClick={() => window.location.reload()}>Обновить страницу</button></Notice>
+    return this.props.children
+  }
+}
 
 const SECTIONS = [
   ['Работа с пациентами', [
@@ -60,7 +82,10 @@ function Shell({ session, theme, dark, onLogout }) {
 
   function openSection(event, key) {
     setMenuFor(null)
-    onSectionClick(event, '/' + key)
+    onSectionClick(event, '/' + key, () => {
+      const entry = SECTIONS.flatMap(([, links]) => links).find(([route]) => route === key)
+      entry?.[3].preload().catch(() => {})
+    })
   }
 
   return <div className="app-shell">
@@ -106,7 +131,9 @@ function Shell({ session, theme, dark, onLogout }) {
         </div>
       </header>
       <main id="main" className="main-content" ref={mainRef} tabIndex={-1} aria-busy={Boolean(phase)}>
-        <Current key={id} session={session} stats={stats} dark={dark} />
+        <ScreenBoundary key={id}>
+          <Suspense fallback={<Loading />}><Current session={session} stats={stats} dark={dark} /></Suspense>
+        </ScreenBoundary>
       </main>
     </div>
     <JawTransition phase={phase} />
