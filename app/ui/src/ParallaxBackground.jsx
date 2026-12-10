@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
+import { useReducedMotion, useScroll, useSpring } from 'motion/react'
 
 const SHAPES = [
   { name: 'light-left', layer: 'spot', x: 20, y: 10, width: 520, speed: 0.1, mobile: true },
@@ -14,23 +15,24 @@ const SHAPES = [
   { name: 'star-near', layer: 'near', x: 71, y: 19, width: 65, speed: 1.5, spin: -20 },
 ]
 
-const INERTIA = 120
+// Пружина Motion сглаживает прокрутку: фигуры догоняют страницу с инерцией (около 0,1 с) и без отскока
+const SCROLL_SPRING = { stiffness: 100, damping: 20, restDelta: 0.3 }
 const OFFSCREEN = 540
 
 export function ParallaxBackground() {
   const ref = useRef(null)
+  const reduced = useReducedMotion()
+  const { scrollY } = useScroll()
+  const smoothScroll = useSpring(scrollY, SCROLL_SPRING)
+
   useLayoutEffect(() => {
     const layer = ref.current
-    const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
     const compact = matchMedia('(max-width: 860px)')
-    let height = Math.max(1, layer.clientHeight)
-    let strength = compact.matches ? 0.5 : 1
-    let target = window.scrollY
-    let current = target
-    let previous
-    let frame = 0
+    let height = 1
+    let strength = 1
 
-    function render(scroll) {
+    function render() {
+      const scroll = reduced ? 0 : smoothScroll.get()
       const span = height + OFFSCREEN * 2
       const screens = scroll / height
       for (const [index, shape] of SHAPES.entries()) {
@@ -43,45 +45,23 @@ export function ParallaxBackground() {
       }
     }
 
-    function tick(now) {
-      const elapsed = Math.min(64, now - (previous ?? now - 16))
-      const delta = target - current
-      current = Math.abs(delta) < 0.3 ? target : current + delta * (1 - Math.exp(-elapsed / INERTIA))
-      render(current)
-      previous = current === target ? undefined : now
-      frame = current === target ? 0 : requestAnimationFrame(tick)
-    }
-
-    function scroll() {
-      if (reducedMotion.matches) return
-      target = window.scrollY
-      if (!frame) frame = requestAnimationFrame(tick)
-    }
-
     function reset() {
-      cancelAnimationFrame(frame)
-      frame = 0
-      previous = undefined
       height = Math.max(1, layer.clientHeight)
       strength = compact.matches ? 0.5 : 1
-      current = target = reducedMotion.matches ? 0 : window.scrollY
-      render(current)
+      render()
     }
 
     reset()
+    const unsubscribe = smoothScroll.on('change', render)
     const observer = new ResizeObserver(reset)
     observer.observe(layer)
-    window.addEventListener('scroll', scroll, { passive: true })
-    reducedMotion.addEventListener('change', reset)
     compact.addEventListener('change', reset)
     return () => {
-      cancelAnimationFrame(frame)
+      unsubscribe()
       observer.disconnect()
-      window.removeEventListener('scroll', scroll)
-      reducedMotion.removeEventListener('change', reset)
       compact.removeEventListener('change', reset)
     }
-  }, [])
+  }, [reduced, smoothScroll])
 
   return <div className="parallax-background" aria-hidden="true" ref={ref}>
     {SHAPES.map(({ name, layer, x, y, width, mobile }) => {
